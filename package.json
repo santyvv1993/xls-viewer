@@ -68,6 +68,7 @@
     "typescript": "^5.5.0"
   },
   "dependencies": {
+    "x-data-spreadsheet": "^1.1.9",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   }
 }

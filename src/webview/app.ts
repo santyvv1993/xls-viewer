@@ -1,6 +1,7 @@
 /**
  * WebView entry point.
  * Runs inside the VS Code WebView (browser context).
+ * Uses x-spreadsheet (loaded globally via media/xspreadsheet.js).
  * Communicates with the extension host via postMessage.
  */
 
@@ -13,7 +14,7 @@ declare function acquireVsCodeApi(): {
 
 const vscode = acquireVsCodeApi();
 
-// ─── Types (mirrored from protocol.ts for WebView use) ───
+// ─── Types ───────────────────────────────────────────────
 
 interface WorkbookData {
   sheets: SheetData[];
@@ -40,6 +41,11 @@ interface CellStyle {
   color?: string;
   bgColor?: string;
   align?: string;
+  valign?: string;
+  fontSize?: number;
+  fontName?: string;
+  textWrap?: boolean;
+  border?: Record<string, { style: string; color: string }>;
 }
 
 interface MergeRange {
@@ -49,19 +55,57 @@ interface MergeRange {
   colspan: number;
 }
 
-type HostMessage =
-  | { type: 'load-workbook'; data: WorkbookData }
-  | { type: 'theme-changed'; data: { theme: 'dark' | 'light' } }
-  | { type: 'save-success' }
-  | { type: 'save-error'; data: { message: string } }
-  | { type: 'show-loading'; data: { message: string } }
-  | { type: 'hide-loading' };
+// x-spreadsheet types (from the global)
+interface XSSInstance {
+  loadData(data: XSSSheetData[]): XSSInstance;
+  getData(): XSSSheetData[];
+  on(event: string, callback: (...args: unknown[]) => void): XSSInstance;
+  cellText(row: number, col: number, text: string, sheet?: number): XSSInstance;
+  reRender(): XSSInstance;
+}
+
+interface XSSSheetData {
+  name: string;
+  rows: XSSCellRow[];
+  merges?: string[];
+  styles?: Record<string, XSSCellStyleDef>;
+}
+
+interface XSSCellRow {
+  cells: Record<number, XSSCellDef>;
+}
+
+interface XSSCellDef {
+  text: string;
+  style?: number;
+  merge?: number[];
+}
+
+interface XSSCellStyleDef {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string;
+  bgcolor?: string;
+  align?: string;
+  valign?: string;
+  textwrap?: boolean;
+  border?: XSSBorderDef;
+  font?: { size?: number; name?: string };
+}
+
+interface XSSBorderDef {
+  top?: string[];
+  bottom?: string[];
+  left?: string[];
+  right?: string[];
+}
 
 // ─── State ───────────────────────────────────────────────
 
 let currentData: WorkbookData | null = null;
+let xssInstance: XSSInstance | null = null;
 let isDirty = false;
-const COL_LETTERS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ';
 
 // ─── DOM References ─────────────────────────────────────
 
@@ -71,87 +115,201 @@ function $(id: string): HTMLElement {
   return el;
 }
 
-const table = $('#data-table') as HTMLTableElement;
-const container = $('#scroll-container');
 const statusEl = $('#status');
 const loadingEl = $('#loading');
 const errorEl = $('#error');
+const fileNameEl = $('#file-name');
 const btnSave = $('#btn-save') as HTMLButtonElement;
+const btnExportJson = $('#btn-export-json') as HTMLButtonElement;
+const btnExportCsv = $('#btn-export-csv') as HTMLButtonElement;
+const xssContainer = $('#xss-container');
 
-// ─── Render ──────────────────────────────────────────────
+// ─── Convert WorkbookData → x-spreadsheet format ────────
 
-function renderTable(data: WorkbookData): void {
+function toXSSFormat(data: WorkbookData): XSSSheetData[] {
+  return data.sheets.map((sheet) => {
+    const rows: XSSCellRow[] = [];
+    const xssStyles: Record<string, XSSCellStyleDef> = {};
+    let styleCounter = 0;
+
+    sheet.rows.forEach((row) => {
+      const cells: Record<number, XSSCellDef> = {};
+      row.forEach((cell, colIdx) => {
+        if (cell.value === null) return;
+
+        const def: XSSCellDef = {
+          text: String(cell.value),
+        };
+
+        // Convert style to x-spreadsheet format
+        if (cell.style) {
+          const s = cell.style;
+          const xssStyle: XSSCellStyleDef = {};
+          if (s.bold) xssStyle.bold = true;
+          if (s.italic) xssStyle.italic = true;
+          if (s.underline) xssStyle.underline = true;
+          if (s.color) xssStyle.color = s.color;
+          if (s.bgColor) xssStyle.bgcolor = s.bgColor;
+          if (s.align) xssStyle.align = s.align;
+          if (s.valign) xssStyle.valign = s.valign;
+          if (s.textWrap) xssStyle.textwrap = true;
+          if (s.fontSize || s.fontName) {
+            xssStyle.font = {};
+            if (s.fontSize) xssStyle.font.size = s.fontSize;
+            if (s.fontName) xssStyle.font.name = s.fontName;
+          }
+          if (s.border) {
+            const border: XSSBorderDef = {};
+            for (const [side, b] of Object.entries(s.border)) {
+              if (b.style) {
+                border[side as keyof XSSBorderDef] = [b.style, b.color || '#000'];
+              }
+            }
+            if (Object.keys(border).length > 0) xssStyle.border = border;
+          }
+
+          const styleKey = `s${styleCounter++}`;
+          xssStyles[styleKey] = xssStyle;
+          def.style = parseInt(styleKey.substring(1));
+        }
+
+        // Handle merges
+        const merge = sheet.merges.find(
+          (m) => m.row <= 0 && m.col <= colIdx && m.row + m.rowspan > 0 && m.col + m.colspan > colIdx
+        );
+
+        cells[colIdx] = def;
+      });
+      rows.push({ cells });
+    });
+
+    // Apply merges
+    const mergeStrings: string[] = [];
+    sheet.merges
+      .filter((m) => m.row < rows.length && m.col < (rows[0]?.cells ? Object.keys(rows[0].cells).length : 0))
+      .forEach((m) => {
+        const startCol = String.fromCharCode(65 + m.col);
+        const startRow = m.row + 1;
+        const endCol = String.fromCharCode(65 + m.col + m.colspan - 1);
+        const endRow = m.row + m.rowspan;
+        mergeStrings.push(`${startCol}${startRow}:${endCol}${endRow}`);
+      });
+
+    return {
+      name: sheet.name,
+      rows,
+      styles: Object.keys(xssStyles).length > 0 ? xssStyles : undefined,
+      merges: mergeStrings.length > 0 ? mergeStrings : undefined,
+    };
+  });
+}
+
+// ─── Load data into x-spreadsheet ──────────────────────
+
+function loadIntoSpreadsheet(data: WorkbookData): void {
   currentData = data;
 
-  // Clear existing
-  table.innerHTML = '';
+  // Clear container
+  xssContainer.innerHTML = '';
+  loadingEl.classList.remove('active');
+  hideError();
 
-  const sheet = data.sheets[data.activeSheet];
-  if (!sheet) {
+  if (!data.sheets || data.sheets.length === 0) {
     statusEl.textContent = 'No sheets found';
     return;
   }
 
-  const maxRows = sheet.rows.length;
-  const maxCols = sheet.rows.reduce((max, row) => Math.max(max, row.length), 0);
-  if (maxRows === 0) {
-    statusEl.textContent = 'Empty sheet';
+  // Create x-spreadsheet instance
+  const xss = (window as unknown as Record<string, unknown>).x_spreadsheet;
+  if (!xss) {
+    showError('x-spreadsheet library failed to load');
     return;
   }
 
-  // Header row
-  const thead = table.createTHead();
-  const headerRow = thead.insertRow();
-  const corner = headerRow.insertCell();
-  corner.textContent = '';
-  corner.style.minWidth = '30px';
-  corner.style.background = 'var(--vscode-editor-lineHighlightBackground)';
-
-  for (let c = 0; c < maxCols; c++) {
-    const th = document.createElement('th');
-    th.textContent = COL_LETTERS[c % 26];
-    headerRow.appendChild(th);
-  }
-
-  // Body
-  const tbody = table.createTBody();
-  for (let r = 0; r < maxRows; r++) {
-    const row = tbody.insertRow();
-    const rowHeader = row.insertCell();
-    rowHeader.textContent = String(r + 1);
-    rowHeader.style.background = 'var(--vscode-editor-lineHighlightBackground)';
-    rowHeader.style.fontWeight = '600';
-    rowHeader.style.fontSize = '11px';
-    rowHeader.style.textAlign = 'center';
-    rowHeader.style.minWidth = '30px';
-
-    const cells = sheet.rows[r] || [];
-    for (let c = 0; c < maxCols; c++) {
-      const cell = document.createElement('td');
-      const cellData = cells[c];
-      if (cellData && cellData.value !== null) {
-        cell.textContent = String(cellData.value);
-
-        // Apply basic style
-        if (cellData.style) {
-          const s = cellData.style;
-          if (s.bold) cell.style.fontWeight = 'bold';
-          if (s.italic) cell.style.fontStyle = 'italic';
-          if (s.color) cell.style.color = '#' + s.color;
-          if (s.bgColor) cell.style.background = '#' + s.bgColor;
-          if (s.align) cell.style.textAlign = s.align;
-        }
-      }
-      row.appendChild(cell);
+  const xssData = toXSSFormat(data);
+  xssInstance = (xss as (el: HTMLElement | string, opts?: Record<string, unknown>) => XSSInstance)(
+    xssContainer,
+    {
+      showBottomBar: true,
+      row: { len: Math.max(data.sheets[0]?.rows?.length || 20, 20) },
+      col: { len: 26 },
     }
-  }
+  );
 
-  statusEl.textContent = `${sheet.name} — ${maxRows} rows × ${maxCols} cols`;
-  loadingEl.classList.remove('active');
-  hideError();
+  // Load data
+  xssInstance.loadData(xssData);
+
+  // Listen for changes → mark dirty
+  xssInstance.on('change', () => {
+    if (!isDirty) {
+      isDirty = true;
+      btnSave.disabled = false;
+      statusEl.textContent = 'Unsaved changes';
+      vscode.postMessage({ type: 'dirty-changed', data: { isDirty: true } });
+    }
+  });
+
+  // Update UI
+  fileNameEl.textContent = data.fileName;
+  const totalRows = data.sheets.reduce((sum, s) => sum + s.rows.length, 0);
+  const totalCols = data.sheets.reduce(
+    (max, s) =>
+      Math.max(
+        max,
+        s.rows.reduce((rowMax, r) => Math.max(rowMax, r.length), 0)
+      ),
+    0
+  );
+  statusEl.textContent = `${data.sheets.length} sheet(s), ${totalRows} rows × ${totalCols} cols`;
+  btnExportJson.disabled = false;
+  btnExportCsv.disabled = false;
 }
 
-// ─── Error display ──────────────────────────────────────
+// ─── Save handler ───────────────────────────────────────
+
+function handleSave(): void {
+  if (!xssInstance || !currentData) return;
+
+  const xssData = xssInstance.getData();
+  // Convert back to our format
+  const sheets = xssData.map((s) => {
+    const rows: CellData[][] = [];
+    const maxRowIdx = s.rows.length;
+    const maxColIdx = s.rows.reduce((max, r) => {
+      const keys = Object.keys(r.cells).map(Number);
+      return Math.max(max, ...keys);
+    }, 0);
+
+    for (let ri = 0; ri < maxRowIdx; ri++) {
+      const row: CellData[] = [];
+      const cellRow = s.rows[ri]?.cells || {};
+      for (let ci = 0; ci <= maxColIdx; ci++) {
+        const cell = cellRow[ci];
+        if (cell) {
+          row.push({ value: cell.text });
+        } else {
+          row.push({ value: null });
+        }
+      }
+      rows.push(row);
+    }
+
+    return { name: s.name, rows, merges: [] };
+  });
+
+  statusEl.textContent = 'Saving...';
+  btnSave.disabled = true;
+
+  vscode.postMessage({
+    type: 'save',
+    data: {
+      sheets,
+      activeSheet: 0,
+    },
+  });
+}
+
+// ─── Error / Loading display ────────────────────────────
 
 function showError(message: string): void {
   errorEl.textContent = message;
@@ -163,24 +321,13 @@ function hideError(): void {
   errorEl.classList.remove('active');
 }
 
-// ─── Loading ─────────────────────────────────────────────
-
-function showLoading(message: string): void {
-  loadingEl.textContent = message;
-  loadingEl.classList.add('active');
-}
-
-function hideLoading(): void {
-  loadingEl.classList.remove('active');
-}
-
 // ─── Message handler ─────────────────────────────────────
 
-window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
+window.addEventListener('message', (event: MessageEvent) => {
   const msg = event.data;
   switch (msg.type) {
     case 'load-workbook':
-      renderTable(msg.data);
+      loadIntoSpreadsheet(msg.data);
       break;
 
     case 'save-success':
@@ -191,39 +338,43 @@ window.addEventListener('message', (event: MessageEvent<HostMessage>) => {
 
     case 'save-error':
       showError('Save failed: ' + msg.data.message);
+      btnSave.disabled = false;
       break;
 
     case 'show-loading':
-      showLoading(msg.data.message);
+      loadingEl.textContent = msg.data.message;
+      loadingEl.classList.add('active');
       break;
 
     case 'hide-loading':
-      hideLoading();
+      loadingEl.classList.remove('active');
       break;
 
     case 'theme-changed':
-      // Theme is handled via CSS variables by VS Code
+      // x-spreadsheet uses its own theme; reload to refresh
+      if (xssInstance && currentData) {
+        xssInstance.reRender();
+      }
       break;
   }
 });
 
 // ─── Button handlers ────────────────────────────────────
 
-btnSave.addEventListener('click', () => {
-  if (!currentData) return;
+btnSave.addEventListener('click', handleSave);
+
+btnExportJson.addEventListener('click', () => {
   vscode.postMessage({
-    type: 'save',
-    data: {
-      sheets: currentData.sheets.map((s) => ({
-        name: s.name,
-        rows: s.rows,
-        merges: s.merges,
-      })),
-      activeSheet: currentData.activeSheet,
-    },
+    type: 'export-json',
+    data: { sheetIndex: 0, allSheets: true },
   });
-  statusEl.textContent = 'Saving...';
-  btnSave.disabled = true;
+});
+
+btnExportCsv.addEventListener('click', () => {
+  vscode.postMessage({
+    type: 'export-csv',
+    data: { sheetIndex: 0 },
+  });
 });
 
 // ─── Initialize ──────────────────────────────────────────

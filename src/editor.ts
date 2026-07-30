@@ -221,6 +221,14 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
       vscode.Uri.joinPath(this.context.extensionUri, 'out', 'webview.js')
     );
 
+    // x-spreadsheet dist files (loaded separately, not bundled)
+    const xssCssUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'xspreadsheet.css')
+    );
+    const xssJsUri = webview.asWebviewUri(
+      vscode.Uri.joinPath(this.context.extensionUri, 'media', 'xspreadsheet.js')
+    );
+
     const nonce = getNonce();
 
     return `<!DOCTYPE html>
@@ -228,42 +236,27 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'nonce-${nonce}';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' ${webview.cspSource}; script-src 'nonce-${nonce}';">
   <link rel="stylesheet" href="${webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'styles.css'))}">
-  <style>
-    body { margin: 0; padding: 0; overflow: hidden; font-family: var(--vscode-font-family); }
-    #app { width: 100vw; height: 100vh; display: flex; flex-direction: column; }
-    #toolbar { padding: 4px 8px; border-bottom: 1px solid var(--vscode-panel-border); display: flex; gap: 4px; align-items: center; background: var(--vscode-editor-background); }
-    #toolbar button { background: var(--vscode-button-background); color: var(--vscode-button-foreground); border: none; padding: 4px 12px; cursor: pointer; border-radius: 2px; font-size: 12px; }
-    #toolbar button:hover { background: var(--vscode-button-hoverBackground); }
-    #toolbar .spacer { flex: 1; }
-    #status { font-size: 11px; color: var(--vscode-descriptionForeground); padding: 0 8px; }
-    #loading { display: none; position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%); text-align: center; color: var(--vscode-descriptionForeground); }
-    #loading.active { display: block; }
-    #error { display: none; padding: 16px; color: var(--vscode-errorForeground); background: var(--vscode-inputValidation-errorBackground); border: 1px solid var(--vscode-inputValidation-errorBorder); margin: 8px; border-radius: 4px; }
-    #error.active { display: block; }
-    #grid-container { flex: 1; position: relative; }
-    #data-table { width: 100%; border-collapse: collapse; font-size: 12px; font-family: monospace; }
-    #data-table th, #data-table td { border: 1px solid var(--vscode-panel-border); padding: 2px 6px; text-align: left; white-space: nowrap; min-width: 60px; }
-    #data-table th { background: var(--vscode-editor-lineHighlightBackground); position: sticky; top: 0; z-index: 1; font-weight: 600; }
-    .scroll-container { overflow: auto; height: 100%; }
-  </style>
+  <link rel="stylesheet" href="${xssCssUri}">
 </head>
 <body>
   <div id="app">
     <div id="toolbar">
       <button id="btn-save" disabled>💾 Save</button>
+      <button id="btn-export-json" disabled>📄 Export JSON</button>
+      <button id="btn-export-csv" disabled>📄 Export CSV</button>
       <div class="spacer"></div>
+      <span id="file-name"></span>
       <span id="status">Ready</span>
     </div>
     <div id="loading" class="active">Loading file...</div>
     <div id="error"></div>
-    <div id="grid-container">
-      <div class="scroll-container" id="scroll-container">
-        <table id="data-table"></table>
-      </div>
-    </div>
+    <div id="xss-container"></div>
   </div>
+
+  <!-- Load x-spreadsheet before our bundle -->
+  <script nonce="${nonce}" src="${xssJsUri}"></script>
   <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
