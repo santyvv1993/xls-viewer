@@ -271,7 +271,7 @@ function handleSave(): void {
   if (!xssInstance || !currentData) return;
 
   const xssData = xssInstance.getData();
-  // Convert back to our format
+  // Convert back to our format, preserving styles
   const sheets = xssData.map((s) => {
     const rows: CellData[][] = [];
     const maxRowIdx = s.rows.length;
@@ -286,7 +286,38 @@ function handleSave(): void {
       for (let ci = 0; ci <= maxColIdx; ci++) {
         const cell = cellRow[ci];
         if (cell) {
-          row.push({ value: cell.text });
+          const cellData: CellData = { value: cell.text };
+
+          // Extract style from x-spreadsheet's style index
+          if (cell.style !== undefined && cell.style !== null && s.styles) {
+            const xssStyle = s.styles[String(cell.style)];
+            if (xssStyle) {
+              const style: CellStyle = {};
+              if (xssStyle.bold) style.bold = true;
+              if (xssStyle.italic) style.italic = true;
+              if (xssStyle.underline) style.underline = true;
+              if (xssStyle.color) style.color = xssStyle.color;
+              if (xssStyle.bgcolor) style.bgColor = xssStyle.bgcolor;
+              if (xssStyle.align) style.align = xssStyle.align;
+              if (xssStyle.valign) style.valign = xssStyle.valign;
+              if (xssStyle.textwrap) style.textWrap = true;
+              if (xssStyle.font) {
+                if (xssStyle.font.size) style.fontSize = xssStyle.font.size;
+                if (xssStyle.font.name) style.fontName = xssStyle.font.name;
+              }
+              if (xssStyle.border) {
+                style.border = {};
+                for (const [side, b] of Object.entries(xssStyle.border)) {
+                  if (Array.isArray(b) && b.length >= 1) {
+                    style.border[side] = { style: b[0] as string, color: b[1] || '#000000' };
+                  }
+                }
+              }
+              if (Object.keys(style).length > 0) cellData.style = style;
+            }
+          }
+
+          row.push(cellData);
         } else {
           row.push({ value: null });
         }
@@ -364,16 +395,20 @@ window.addEventListener('message', (event: MessageEvent) => {
 btnSave.addEventListener('click', handleSave);
 
 btnExportJson.addEventListener('click', () => {
+  if (!xssInstance || !currentData) return;
+  const xssData = xssInstance.getData();
   vscode.postMessage({
     type: 'export-json',
-    data: { sheetIndex: 0, allSheets: true },
+    data: { sheetIndex: 0, allSheets: true, sheets: xssData },
   });
 });
 
 btnExportCsv.addEventListener('click', () => {
+  if (!xssInstance || !currentData) return;
+  const xssData = xssInstance.getData();
   vscode.postMessage({
     type: 'export-csv',
-    data: { sheetIndex: 0 },
+    data: { sheetIndex: 0, sheets: xssData },
   });
 });
 

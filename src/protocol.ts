@@ -43,6 +43,18 @@ export type HostMessage =
 
 // ─── WebView → Host ───────────────────────────────────────
 
+// Re-use the XSS format for export data to avoid duplicating types
+interface XssSheetData {
+  name: string;
+  rows: XssCellRow[];
+  styles?: Record<string, unknown>;
+  merges?: string[];
+}
+
+interface XssCellRow {
+  cells: Record<number, { text: string; style?: number }>;
+}
+
 export interface SaveMessage {
   type: 'save';
   data: { sheets: SheetData[]; activeSheet: number };
@@ -50,12 +62,12 @@ export interface SaveMessage {
 
 export interface ExportJsonMessage {
   type: 'export-json';
-  data: { sheetIndex: number; allSheets: boolean };
+  data: { sheetIndex: number; allSheets: boolean; sheets: XssSheetData[] };
 }
 
 export interface ExportCsvMessage {
   type: 'export-csv';
-  data: { sheetIndex: number };
+  data: { sheetIndex: number; sheets: XssSheetData[] };
 }
 
 export interface EditorReadyMessage {

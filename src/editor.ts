@@ -3,6 +3,18 @@ import { XlsDocument } from './document';
 import { XlsBridge } from './xls-bridge';
 import type { WorkbookData, HostMessage, WebViewMessage } from './protocol';
 
+// XSS data types for export data coming from the WebView
+interface XssSheetData {
+  name: string;
+  rows: XssCellRow[];
+  styles?: Record<string, unknown>;
+  merges?: string[];
+}
+
+interface XssCellRow {
+  cells: Record<number, { text: string; style?: number }>;
+}
+
 /**
  * Custom editor provider for .xls/.xlsx files.
  * Opens a WebView with the spreadsheet grid.
@@ -158,11 +170,10 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
 
   private async handleExportJson(
     document: XlsDocument,
-    data: { sheetIndex: number; allSheets: boolean }
+    data: { sheetIndex: number; allSheets: boolean; sheets: XssSheetData[] }
   ): Promise<void> {
     try {
-      const wbData = await document.bridge.readWorkbook();
-      const json = document.bridge.exportToJson(wbData, data.sheetIndex, data.allSheets);
+      const json = JSON.stringify(data.sheets, null, 2);
 
       const uri = await vscode.window.showSaveDialog({
         filters: { 'JSON Files': ['json'] },
@@ -184,11 +195,36 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
 
   private async handleExportCsv(
     document: XlsDocument,
-    data: { sheetIndex: number }
+    data: { sheetIndex: number; sheets: XssSheetData[] }
   ): Promise<void> {
     try {
-      const wbData = await document.bridge.readWorkbook();
-      const csv = document.bridge.exportToCsv(wbData, data.sheetIndex);
+      const sheet = data.sheets[data.sheetIndex] || data.sheets[0];
+      if (!sheet) {
+        vscode.window.showErrorMessage('No sheet to export');
+        return;
+      }
+
+      const lines: string[] = [];
+      sheet.rows.forEach((row) => {
+        const cols: string[] = [];
+        const cells = row.cells || {};
+        let maxKey = 0;
+        for (const k of Object.keys(cells).map(Number)) {
+          if (k > maxKey) maxKey = k;
+        }
+        for (let i = 0; i <= maxKey; i++) {
+          const cell = cells[i];
+          const val = cell?.text ?? '';
+          if (val.includes(',') || val.includes('"') || val.includes('\n')) {
+            cols.push(`"${val.replace(/"/g, '""')}"`);
+          } else {
+            cols.push(val);
+          }
+        }
+        lines.push(cols.join(','));
+      });
+
+      const csv = lines.join('\n');
 
       const uri = await vscode.window.showSaveDialog({
         filters: { 'CSV Files': ['csv'] },
