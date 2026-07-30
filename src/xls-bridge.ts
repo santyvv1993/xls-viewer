@@ -112,65 +112,6 @@ export class XlsBridge {
     fs.renameSync(tempPath, this.filePath);
   }
 
-  /**
-   * Export sheet data to JSON.
-   */
-  exportToJson(data: WorkbookData, sheetIndex: number, allSheets: boolean): string {
-    if (allSheets) {
-      const result: Record<string, Record<string, unknown>[]> = {};
-      data.sheets.forEach((sheet, idx) => {
-        result[sheet.name] = this.sheetToJson(sheet);
-      });
-      return JSON.stringify(result, null, 2);
-    }
-
-    const sheet = data.sheets[sheetIndex];
-    if (!sheet) throw new Error(`Sheet index ${sheetIndex} out of range`);
-    return JSON.stringify(this.sheetToJson(sheet), null, 2);
-  }
-
-  /**
-   * Export sheet data to CSV.
-   */
-  exportToCsv(data: WorkbookData, sheetIndex: number): string {
-    const sheet = data.sheets[sheetIndex];
-    if (!sheet) throw new Error(`Sheet index ${sheetIndex} out of range`);
-
-    const lines: string[] = [];
-    // Determine max columns
-    let maxCols = 0;
-    sheet.rows.forEach((row) => {
-      if (row.length > maxCols) maxCols = row.length;
-    });
-
-    // Generate header row
-    const headers: string[] = [];
-    for (let c = 0; c < maxCols; c++) {
-      const col = String.fromCharCode(65 + (c % 26));
-      headers.push(col);
-    }
-    lines.push(headers.join(','));
-
-    // Generate data rows
-    sheet.rows.forEach((row) => {
-      const values = row.map((cell) => {
-        const val = cell.value?.toString() ?? '';
-        // Escape CSV values
-        if (val.includes(',') || val.includes('"') || val.includes('\n')) {
-          return `"${val.replace(/"/g, '""')}"`;
-        }
-        return val;
-      });
-      // Pad with empty strings to match maxCols
-      while (values.length < maxCols) values.push('');
-      lines.push(values.join(','));
-    });
-
-    return lines.join('\n');
-  }
-
-  // ─── Private Helpers ─────────────────────────────────────
-
   private parseSheet(sheet: XLSX.WorkSheet): SheetData {
     const ref = sheet['!ref'];
     if (!ref) {
@@ -294,23 +235,5 @@ export class XlsBridge {
     }
 
     return s;
-  }
-
-  private sheetToJson(sheet: SheetData): Record<string, unknown>[] {
-    const headerLabels: string[] = [];
-    if (sheet.rows.length > 0) {
-      for (let c = 1; c <= 26; c++) {
-        headerLabels.push(String.fromCharCode(64 + c));
-      }
-    }
-
-    return sheet.rows.map((row) => {
-      const obj: Record<string, unknown> = {};
-      const maxCol = Math.min(row.length, 26);
-      for (let c = 0; c < maxCol; c++) {
-        obj[headerLabels[c]] = row[c]?.value ?? null;
-      }
-      return obj;
-    });
   }
 }

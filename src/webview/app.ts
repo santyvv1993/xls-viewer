@@ -117,7 +117,10 @@ function $(id: string): HTMLElement {
 
 const statusEl = $('#status');
 const loadingEl = $('#loading');
+const loadingText = $('#loading-text');
 const errorEl = $('#error');
+const errorMessage = $('#error-message');
+const btnDismissError = $('#btn-dismiss-error') as HTMLButtonElement;
 const fileNameEl = $('#file-name');
 const btnSave = $('#btn-save') as HTMLButtonElement;
 const btnExportJson = $('#btn-export-json') as HTMLButtonElement;
@@ -343,13 +346,21 @@ function handleSave(): void {
 // ─── Error / Loading display ────────────────────────────
 
 function showError(message: string): void {
-  errorEl.textContent = message;
+  errorMessage.textContent = message;
   errorEl.classList.add('active');
   loadingEl.classList.remove('active');
 }
 
 function hideError(): void {
   errorEl.classList.remove('active');
+  errorMessage.textContent = '';
+}
+
+// ─── Loading ─────────────────────────────────────────────
+
+function showLoading(message: string): void {
+  loadingText.textContent = message;
+  loadingEl.classList.add('active');
 }
 
 // ─── Message handler ─────────────────────────────────────
@@ -373,8 +384,7 @@ window.addEventListener('message', (event: MessageEvent) => {
       break;
 
     case 'show-loading':
-      loadingEl.textContent = msg.data.message;
-      loadingEl.classList.add('active');
+      showLoading(msg.data.message);
       break;
 
     case 'hide-loading':
@@ -389,6 +399,19 @@ window.addEventListener('message', (event: MessageEvent) => {
       break;
   }
 });
+
+// ─── Error dismiss ──────────────────────────────────────
+
+btnDismissError.addEventListener('click', hideError);
+
+// ─── VS Code theme change detection ─────────────────────
+
+// VS Code sends theme info via the data-vscode-theme attribute on <html>
+// We also listen for the theme-changed message from the extension host
+// x-spreadsheet renders in canvas, so theme is handled via CSS variables
+function applyTheme(theme: 'dark' | 'light'): void {
+  document.documentElement.setAttribute('data-vscode-theme', theme);
+}
 
 // ─── Button handlers ────────────────────────────────────
 

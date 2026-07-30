@@ -89,6 +89,19 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
       undefined,
       this.context.subscriptions
     );
+
+    // Listen for VS Code theme changes and forward to WebView
+    this.context.subscriptions.push(
+      vscode.window.onDidChangeActiveColorTheme(() => {
+        this.postMessage(webviewPanel, {
+          type: 'theme-changed',
+          data: {
+            theme: vscode.window.activeColorTheme.kind === vscode.ColorThemeKind.Dark
+              ? 'dark' : 'light',
+          },
+        });
+      })
+    );
   }
 
   // ─── Save handling ─────────────────────────────────────
@@ -267,12 +280,17 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
 
     const nonce = getNonce();
 
+    // Inject VS Code theme info so the WebView can use CSS variables
+    const themeKind = vscode.window.activeColorTheme.kind;
+    const themeName = themeKind === vscode.ColorThemeKind.Dark ? 'dark' :
+                      themeKind === vscode.ColorThemeKind.HighContrast ? 'high-contrast' : 'light';
+
     return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-vscode-theme="${themeName}">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' ${webview.cspSource}; script-src 'nonce-${nonce}';">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline' ${webview.cspSource}; script-src 'nonce-${nonce}'; img-src data:;">
   <link rel="stylesheet" href="${webview.asWebviewUri(vscode.Uri.joinPath(this.context.extensionUri, 'media', 'styles.css'))}">
   <link rel="stylesheet" href="${xssCssUri}">
 </head>
@@ -286,8 +304,15 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
       <span id="file-name"></span>
       <span id="status">Ready</span>
     </div>
-    <div id="loading" class="active">Loading file...</div>
-    <div id="error"></div>
+    <div id="loading" class="active">
+      <div class="spinner"></div>
+      <span id="loading-text">Loading file...</span>
+    </div>
+    <div id="error">
+      <div id="error-icon">⚠️</div>
+      <div id="error-message"></div>
+      <button id="btn-dismiss-error">×</button>
+    </div>
     <div id="xss-container"></div>
   </div>
 
