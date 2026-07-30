@@ -1,0 +1,127 @@
+/**
+ * Message protocol between Extension Host and WebView.
+ * All communication uses postMessage with discriminated union types.
+ */
+
+// ─── Host → WebView ───────────────────────────────────────
+
+export interface LoadWorkbookMessage {
+  type: 'load-workbook';
+  data: WorkbookData;
+}
+
+export interface ThemeChangedMessage {
+  type: 'theme-changed';
+  data: { theme: 'dark' | 'light' };
+}
+
+export interface SaveSuccessMessage {
+  type: 'save-success';
+}
+
+export interface SaveErrorMessage {
+  type: 'save-error';
+  data: { message: string };
+}
+
+export interface ShowLoadingMessage {
+  type: 'show-loading';
+  data: { message: string };
+}
+
+export interface HideLoadingMessage {
+  type: 'hide-loading';
+}
+
+export type HostMessage =
+  | LoadWorkbookMessage
+  | ThemeChangedMessage
+  | SaveSuccessMessage
+  | SaveErrorMessage
+  | ShowLoadingMessage
+  | HideLoadingMessage;
+
+// ─── WebView → Host ───────────────────────────────────────
+
+export interface SaveMessage {
+  type: 'save';
+  data: { sheets: SheetData[]; activeSheet: number };
+}
+
+export interface ExportJsonMessage {
+  type: 'export-json';
+  data: { sheetIndex: number; allSheets: boolean };
+}
+
+export interface ExportCsvMessage {
+  type: 'export-csv';
+  data: { sheetIndex: number };
+}
+
+export interface EditorReadyMessage {
+  type: 'editor-ready';
+}
+
+export interface DirtyChangedMessage {
+  type: 'dirty-changed';
+  data: { isDirty: boolean };
+}
+
+export type WebViewMessage =
+  | SaveMessage
+  | ExportJsonMessage
+  | ExportCsvMessage
+  | EditorReadyMessage
+  | DirtyChangedMessage;
+
+// ─── Data Models ──────────────────────────────────────────
+
+export interface WorkbookData {
+  sheets: SheetData[];
+  activeSheet: number;
+  fileName: string;
+}
+
+export interface SheetData {
+  name: string;
+  rows: CellData[][];
+  merges: MergeRange[];
+}
+
+export interface CellData {
+  value: string | number | boolean | null;
+  type?: 's' | 'n' | 'b' | 'd'; // string, number, boolean, date
+  style?: CellStyle;
+}
+
+export interface CellStyle {
+  bold?: boolean;
+  italic?: boolean;
+  underline?: boolean;
+  color?: string;
+  bgColor?: string;
+  align?: 'left' | 'center' | 'right';
+  valign?: 'top' | 'middle' | 'bottom';
+  fontSize?: number;
+  fontName?: string;
+  border?: {
+    top?: BorderStyle;
+    bottom?: BorderStyle;
+    left?: BorderStyle;
+    right?: BorderStyle;
+  };
+  textWrap?: boolean;
+  format?: string; // number format string
+}
+
+export interface BorderStyle {
+  style: 'thin' | 'medium' | 'thick' | 'dashed' | 'dotted';
+  color: string;
+}
+
+export interface MergeRange {
+  row: number;
+  col: number;
+  rowspan: number;
+  colspan: number;
+}

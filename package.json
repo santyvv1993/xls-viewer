@@ -1,0 +1,73 @@
+{
+  "name": "xls-viewer",
+  "displayName": "XLS Viewer",
+  "description": "View and edit .xls and .xlsx files directly in VS Code — with full spreadsheet editing, formatting, and export to JSON/CSV",
+  "version": "0.1.0",
+  "publisher": "santyvv",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/santyvv1993/xls-viewer"
+  },
+  "engines": {
+    "vscode": "^1.80.0"
+  },
+  "categories": [
+    "Visualization",
+    "Other"
+  ],
+  "keywords": [
+    "excel",
+    "xls",
+    "xlsx",
+    "spreadsheet",
+    "viewer",
+    "editor"
+  ],
+  "icon": "media/icon.png",
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onCustomEditor:xls-viewer.xlsEditor"
+  ],
+  "contributes": {
+    "customEditors": [
+      {
+        "viewType": "xls-viewer.xlsEditor",
+        "displayName": "XLS Viewer",
+        "selector": [
+          {
+            "filenamePattern": "*.xls"
+          },
+          {
+            "filenamePattern": "*.xlsx"
+          },
+          {
+            "filenamePattern": "*.XLS"
+          },
+          {
+            "filenamePattern": "*.XLSX"
+          }
+        ],
+        "priority": "default"
+      }
+    ],
+    "commands": []
+  },
+  "scripts": {
+    "build": "node build.js",
+    "watch": "node build.js --watch",
+    "lint": "eslint src/",
+    "package": "vsce package",
+    "vscode:prepublish": "npm run build"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.80.0",
+    "@vscode/vsce": "^3.0.0",
+    "esbuild": "^0.24.0",
+    "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "xlsx": "file:vendor/xlsx-0.20.3.tgz"
+  }
+}

@@ -1,0 +1,40 @@
+/* xls-viewer WebView styles */
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--vscode-editor-background);
+  color: var(--vscode-editor-foreground);
+  font-family: var(--vscode-font-family);
+  font-size: var(--vscode-font-size);
+}
+
+#data-table th {
+  background-color: var(--vscode-editor-lineHighlightBackground);
+  color: var(--vscode-editor-foreground);
+  font-weight: 600;
+}
+
+#data-table td {
+  color: var(--vscode-editor-foreground);
+  background-color: var(--vscode-editor-background);
+}
+
+#toolbar {
+  background-color: var(--vscode-editor-background);
+  border-bottom: 1px solid var(--vscode-panel-border);
+}
+
+#status {
+  color: var(--vscode-descriptionForeground);
+}
+
+#loading {
+  color: var(--vscode-descriptionForeground);
+}
+
+#error {
+  color: var(--vscode-errorForeground);
+  background-color: var(--vscode-inputValidation-errorBackground);
+  border: 1px solid var(--vscode-inputValidation-errorBorder);
+}
