@@ -253,8 +253,10 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
     return {
       name: sheet.name,
       rows,
-      styles: Object.keys(xssStyles).length > 0 ? xssStyles : undefined,
-      merges: mergeStrings.length > 0 ? mergeStrings : undefined,
+      // NEVER pass undefined: x-spreadsheet's setData() calls
+      // merges.setData(t.merges) and does t.map() — undefined would crash.
+      styles: xssStyles,    // always an object (may be empty)
+      merges: mergeStrings, // always an array (may be empty)
     };
   });
 }
