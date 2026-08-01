@@ -445,28 +445,18 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
 
       // Auto-filter: pass the original filter range so
       // x-spreadsheet shows filter arrows on column headers.
-      // With empty filters/sort, no filter is active on load.
+      // MUST include filters:[] — autoFilter.setData calls
+      // t.filters.map(...); undefined would crash.
       if (meta.autoFilterRef) {
-        (s as any).autofilter = { ref: meta.autoFilterRef };
+        (s as any).autofilter = { ref: meta.autoFilterRef, filters: [] };
       }
     });
   }
 
-  // ── Sanitize: guarantee every sheet has a merges array ──
-  let badSheets = 0;
-  xssData.forEach((s, i) => {
-    const m = (s as any).merges;
-    if (m === undefined) {
-      badSheets++;
-      log('⚠️ Sheet', i, 'merges is UNDEFINED, fixing...');
-      (s as any).merges = [];
-    } else if (!Array.isArray(m)) {
-      badSheets++;
-      log('⚠️ Sheet', i, 'merges is', typeof m, ', fixing...');
-      (s as any).merges = [];
-    }
+  // ── Sanitize merges (defensive) ──
+  xssData.forEach((s) => {
+    if (!Array.isArray((s as any).merges)) (s as any).merges = [];
   });
-  log('🧹 Merges sanitization: fixed', badSheets, 'bad sheets');
 
   xssInstance = (xss as (el: HTMLElement | string, opts?: Record<string, unknown>) => XSSInstance)(
     xssContainer,
