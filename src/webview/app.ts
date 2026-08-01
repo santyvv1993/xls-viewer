@@ -420,6 +420,11 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
 
   // Load data
   xssInstance.loadData(xssData);
+  // DEBUG: check if x-spreadsheet actually stored the merges
+  const verify = xssInstance.getData();
+  const m0 = verify[0];
+  log('🔍 sheet 0 merges after loadData:', JSON.stringify(m0?.merges?.slice(0, 3)));
+  log('🔍 sheet 0 merges count:', m0?.merges?.length || 0);
 
   // Apply freeze pane (from the ACTIVE sheet's metadata)
   const activeMeta = data.sheetMeta?.[data.activeSheet];
