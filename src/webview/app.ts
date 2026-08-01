@@ -248,14 +248,16 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
       rows.push({ cells });
     });
 
-    // Apply merges
+    // Apply merges — pass ALL merges unconditionally.
+    // Filtering by rows[0].cells was buggy: merged title cells
+    // in row 0 caused Object.keys().length=1, which rejected
+    // every merge with col ≥ 1. x-spreadsheet handles invalid
+    // merges gracefully, so no filter is needed.
     const mergeStrings: string[] = [];
-    sheet.merges
-      .filter((m) => m.row < rows.length && m.col < (rows[0]?.cells ? Object.keys(rows[0].cells).length : 0))
-      .forEach((m) => {
-        const startCol = String.fromCharCode(65 + m.col);
+    sheet.merges.forEach((m) => {
+        const startCol = colToLetters(m.col + 1);
         const startRow = m.row + 1;
-        const endCol = String.fromCharCode(65 + m.col + m.colspan - 1);
+        const endCol = colToLetters(m.col + m.colspan);
         const endRow = m.row + m.rowspan;
         mergeStrings.push(`${startCol}${startRow}:${endCol}${endRow}`);
       });
@@ -406,13 +408,7 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
   );
 
   // Load data
-  log('🔍 Merges count:', xssData.map(s => s.merges?.length || 0));
-  log('🔍 First merge:', xssData[0]?.merges?.[0]);
   xssInstance.loadData(xssData);
-  // Verify merges were loaded
-  const afterData = xssInstance.getData();
-  log('🔍 After loadData — merges:', afterData[0]?.merges?.length || 0);
-  log('🔍 After loadData — first merge:', afterData[0]?.merges?.[0]);
 
   // Apply freeze pane (from the ACTIVE sheet's metadata)
   const activeMeta = data.sheetMeta?.[data.activeSheet];
