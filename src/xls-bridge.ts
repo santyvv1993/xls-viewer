@@ -246,7 +246,7 @@ export class XlsBridge {
         }
 
         const cellData: CellData = {
-          value: cell.w ?? cell.v ?? null,
+          value: this.formatCellValue(cell),
           type: cell.t,
         };
 
@@ -292,6 +292,23 @@ export class XlsBridge {
   }
 
   private static readonly STYLE_SIDES = ['top', 'bottom', 'left', 'right'] as const;
+
+  /**
+   * Format a cell value for display.
+   * Dates get DD/MM/YYYY format; everything else uses the
+   * already-formatted w (or raw v as fallback).
+   */
+  private formatCellValue(cell: XLSX.CellObject): string | number | boolean | null {
+    // Date cells: cellDates:true gives us a Date in cell.v
+    if (cell.t === 'd' && cell.v instanceof Date) {
+      const d = cell.v as Date;
+      const dd = String(d.getUTCDate()).padStart(2, '0');
+      const mm = String(d.getUTCMonth() + 1).padStart(2, '0');
+      const yyyy = d.getUTCFullYear();
+      return `${dd}/${mm}/${yyyy}`;
+    }
+    return (cell.w ?? (cell.v instanceof Date ? cell.v.toISOString().slice(0, 10) : cell.v)) ?? null;
+  }
 
   /**
    * Parse cell style from SheetJS.
