@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { XlsDocument } from './document';
 import { XlsBridge } from './xls-bridge';
 import { log, logError } from './logger';
@@ -238,10 +239,66 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     data: { sheets: SheetData[]; activeSheet: number }
   ): Promise<void> {
     try {
-      await document.bridge.writeWorkbook(data);
+      // ── Save protection (2026-07-30) ──────────────────────────
+      // SheetJS CE cannot write styles to legacy .xls (BIFF8), and
+      // re-serializing destroys formatting. Never silently overwrite:
+      //   .xls  → force "Save As .xlsx" (a new file; original untouched)
+      //   .xlsx → ask before overwriting the original
+      const ext = path.extname(document.uri.fsPath).toLowerCase();
+      let targetPath = document.uri.fsPath;
+      let savedAsCopy = false;
+
+      if (ext === '.xls') {
+        // Legacy binary — always save to a new .xlsx file
+        const uri = await vscode.window.showSaveDialog({
+          title: 'Guardar copia como .xlsx (preserva formato)',
+          defaultUri: vscode.Uri.file(
+            document.uri.fsPath.replace(/\.xls$/i, '.xlsx')
+          ),
+          filters: { 'Excel Workbook': ['xlsx'] },
+        });
+        if (!uri) {
+          this.postMessage(webviewPanel, { type: 'save-cancelled' });
+          return;
+        }
+        targetPath = uri.fsPath;
+        savedAsCopy = true;
+      } else {
+        const choice = await vscode.window.showWarningMessage(
+          '¿Sobrescribir el archivo original? El formato que xls-viewer no preserva se perderá en el archivo original.',
+          { modal: true },
+          'Sobrescribir original',
+          'Guardar como...'
+        );
+        if (choice === undefined) {
+          this.postMessage(webviewPanel, { type: 'save-cancelled' });
+          return;
+        }
+        if (choice === 'Guardar como...') {
+          const uri = await vscode.window.showSaveDialog({
+            title: 'Guardar copia',
+            defaultUri: document.uri,
+            filters: { 'Excel Workbook': ['xlsx'], 'Excel 97-2004': ['xls'] },
+          });
+          if (!uri) {
+            this.postMessage(webviewPanel, { type: 'save-cancelled' });
+            return;
+          }
+          targetPath = uri.fsPath;
+          savedAsCopy = true;
+        }
+      }
+
+      await document.bridge.writeWorkbook(data, targetPath);
       this.postMessage(webviewPanel, { type: 'save-success' });
+      if (savedAsCopy) {
+        vscode.window.showInformationMessage(
+          `Guardado en: ${path.basename(targetPath)} (el original no fue modificado)`
+        );
+      }
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
+      logError('writeWorkbook failed', err);
       this.postMessage(webviewPanel, {
         type: 'save-error',
         data: { message: msg },

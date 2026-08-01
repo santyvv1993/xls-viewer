@@ -45,14 +45,26 @@ export class XlsBridge {
 
   /**
    * Write workbook data back to file.
+   *
+   * IMPORTANT (2026-07-30): this does an INCREMENTAL update of each
+   * worksheet instead of clearing and rebuilding it. Clearing destroyed
+   * all formatting (colors, fonts, borders, column widths, number
+   * formats) because SheetJS re-serializes the whole file — and for
+   * BIFF8 (.xls) the community edition does not write styles at all.
+   *
+   * Strategy: for every cell the WebView sends, we update the value in
+   * the ORIGINAL worksheet object (which keeps its parsed style `s`).
+   * Cells the WebView reports as empty/null are deleted (user cleared
+   * them). Cells outside the sent range are left untouched.
+   *
    * Uses atomic write (temp file + rename) to prevent corruption.
    */
-  async writeWorkbook(data: { sheets: SheetData[] }): Promise<void> {
+  async writeWorkbook(data: { sheets: SheetData[] }, targetPath?: string): Promise<void> {
     if (!this.wb) {
       throw new Error('No workbook loaded. Call readWorkbook() first.');
     }
 
-    // Update sheet names and cell values
+    // Update sheet names and cell values (incremental, preserves styles)
     data.sheets.forEach((sheetData, idx) => {
       const sheetName = this.wb!.SheetNames[idx];
       if (!sheetName) return;
@@ -60,47 +72,78 @@ export class XlsBridge {
       const ws = this.wb!.Sheets[sheetName];
       if (!ws) return;
 
-      // Clear existing data
-      for (const key of Object.keys(ws)) {
-        if (key.startsWith('!')) continue; // keep sheet config keys
-        delete ws[key];
-      }
-
-      // Write new cell data
+      // Index of every cell coordinate the WebView sent us, plus its value.
+      // Sentinel: use a Map<"r,c", CellData> and treat undefined as "cleared".
+      const sent = new Map<string, SheetData['rows'][number][number]>();
       sheetData.rows.forEach((row, r) => {
         row.forEach((cell, c) => {
-          if (cell.value === null || cell.value === undefined) return;
-          const addr = XLSX.utils.encode_cell({ r, c });
-          const cellRef: XLSX.CellObject = {
-            t: cell.type || (typeof cell.value === 'number' ? 'n' : 's'),
-            v: cell.value,
-          };
-
-          // Apply basic style if available (for .xlsx)
-          if (cell.style) {
-            cellRef.s = this.serializeStyle(cell.style);
-          }
-
-          ws[addr] = cellRef;
+          sent.set(`${r},${c}`, cell);
         });
       });
 
-      // Calculate merge ranges
+      // 1) Delete cells the user cleared (present in sent map as null/undefined)
+      for (const [key, cell] of sent) {
+        if (cell.value === null || cell.value === undefined) {
+          const [dr, dc] = key.split(',').map(Number);
+          delete ws[XLSX.utils.encode_cell({ r: dr, c: dc })];
+        }
+      }
+
+      // 2) Upsert sent cells that have a value
+      for (const [key, cell] of sent) {
+        if (cell.value === null || cell.value === undefined) continue;
+        const [r, c] = key.split(',').map(Number);
+        const addr = XLSX.utils.encode_cell({ r, c });
+        const existing = ws[addr] as XLSX.CellObject | undefined;
+
+        const cellRef: XLSX.CellObject = {
+          t: cell.type
+            || (typeof cell.value === 'number' ? 'n'
+              : typeof cell.value === 'boolean' ? 'b'
+                : 's'),
+          v: cell.value,
+        };
+
+        // Preserve the original style if the cell already had one
+        if (existing?.s && !cell.style) {
+          cellRef.s = existing.s;
+        } else if (cell.style) {
+          cellRef.s = this.serializeStyle(cell.style);
+        }
+        // Preserve the original number format when present
+        if (existing?.z) {
+          cellRef.z = existing.z;
+        }
+
+        ws[addr] = cellRef;
+      }
+
+      // 3) Update the used range (!ref) to cover the sent grid
+      const maxR = sheetData.rows.length > 0 ? sheetData.rows.length - 1 : 0;
+      const maxC = sheetData.rows.reduce((m, row) => Math.max(m, row.length - 1), 0);
+      const ref = XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: maxR, c: maxC } });
+      ws['!ref'] = ref;
+
+      // 4) Merges: replace with the ones the WebView sent (preserves
+      //    merges from the original because x-spreadsheet round-trips them)
       if (sheetData.merges.length > 0) {
         ws['!merges'] = sheetData.merges.map((m) => ({
           s: { r: m.row, c: m.col },
           e: { r: m.row + m.rowspan - 1, c: m.col + m.colspan - 1 },
         }));
+      } else {
+        delete ws['!merges'];
       }
     });
 
-    // Determine format from file extension
-    const ext = path.extname(this.filePath).toLowerCase();
+    // Determine format from target extension (defaults to original)
+    const dest = targetPath ?? this.filePath;
+    const ext = path.extname(dest).toLowerCase();
     const bookType: XLSX.BookType =
       ext === '.xls' ? 'biff8' : 'xlsx';
 
     // Atomic write: write to temp file, then rename
-    const tempPath = this.filePath + '.tmp';
+    const tempPath = dest + '.tmp';
     const opts: XLSX.WritingOptions = {
       bookType,
       type: 'buffer',
@@ -109,7 +152,7 @@ export class XlsBridge {
 
     const buffer = XLSX.write(this.wb, opts);
     fs.writeFileSync(tempPath, buffer);
-    fs.renameSync(tempPath, this.filePath);
+    fs.renameSync(tempPath, dest);
   }
 
   private parseSheet(sheet: XLSX.WorkSheet): SheetData {

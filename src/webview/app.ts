@@ -398,12 +398,32 @@ function toRowArray(rows: XSSCellRow[] | Record<number, XSSCellRow>): XSSCellRow
     .map((k) => rows[k]);
 }
 
+/** Parse "A1:B2" or "A1" → MergeRange (0-based) */
+function parseMergeRange(addr: string): MergeRange {
+  const [start, end] = addr.split(':');
+  const parseCell = (a: string): { row: number; col: number } => {
+    const m = /^([A-Z]+)(\d+)$/.exec(a);
+    if (!m) return { row: 0, col: 0 };
+    let col = 0;
+    for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
+    return { row: parseInt(m[2], 10) - 1, col: col - 1 };
+  };
+  const s = parseCell(start);
+  const e = parseCell(end || start);
+  return {
+    row: s.row,
+    col: s.col,
+    rowspan: e.row - s.row + 1,
+    colspan: e.col - s.col + 1,
+  };
+}
+
 function handleSave(): void {
   if (!xssInstance || !currentData) return;
 
   const xssData = xssInstance.getData();
   // Convert back to our format, preserving styles
-  const sheets = xssData.map((s) => {
+  const sheets = xssData.map((s, sIdx) => {
     const rowList = toRowArray(s.rows);
     const rows: CellData[][] = [];
     const maxRowIdx = rowList.length;
@@ -420,7 +440,23 @@ function handleSave(): void {
       for (let ci = 0; ci <= maxColIdx; ci++) {
         const cell = cellRow[ci];
         if (cell) {
-          const cellData: CellData = { value: cell.text };
+          // Preserve the ORIGINAL value's type when the text didn't change:
+          // x-spreadsheet only exposes formatted text, so an untouched
+          // number cell would otherwise be saved back as a string.
+          const orig = currentData?.sheets?.[sIdx]?.rows?.[ri]?.[ci]?.value;
+          let value: string | number | boolean = cell.text;
+          if (orig !== undefined && orig !== null) {
+            if (String(orig) === cell.text) {
+              value = orig;
+            } else if (
+              typeof orig === 'number' &&
+              cell.text.trim() !== '' &&
+              !Number.isNaN(Number(cell.text))
+            ) {
+              value = Number(cell.text);
+            }
+          }
+          const cellData: CellData = { value };
 
           // Extract style from x-spreadsheet's style index
           if (cell.style !== undefined && cell.style !== null && s.styles) {
@@ -459,7 +495,10 @@ function handleSave(): void {
       rows.push(row);
     }
 
-    return { name: s.name, rows, merges: [] };
+    // Extract merges from x-spreadsheet ("A1:B2" strings → MergeRange)
+    const merges: MergeRange[] = (s.merges || []).map(parseMergeRange);
+
+    return { name: s.name, rows, merges };
   });
 
   statusEl.textContent = 'Saving...';
@@ -509,6 +548,12 @@ window.addEventListener('message', (event: MessageEvent) => {
       isDirty = false;
       btnSave.disabled = true;
       statusEl.textContent = 'Saved ✓';
+      break;
+
+    case 'save-cancelled':
+      // User cancelled the save dialog — re-enable the button
+      btnSave.disabled = false;
+      statusEl.textContent = 'Save cancelled';
       break;
 
     case 'request-save':

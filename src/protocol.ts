@@ -23,6 +23,10 @@ export interface RequestSaveMessage {
   type: 'request-save';
 }
 
+export interface SaveCancelledMessage {
+  type: 'save-cancelled';
+}
+
 export interface SaveErrorMessage {
   type: 'save-error';
   data: { message: string };
@@ -47,6 +51,7 @@ export type HostMessage =
   | ThemeChangedMessage
   | SaveSuccessMessage
   | RequestSaveMessage
+  | SaveCancelledMessage
   | SaveErrorMessage
   | ShowErrorMessage
   | ShowLoadingMessage
