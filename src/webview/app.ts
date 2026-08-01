@@ -407,8 +407,10 @@ function handleSave(): void {
     const rowList = toRowArray(s.rows);
     const rows: CellData[][] = [];
     const maxRowIdx = rowList.length;
+    // Empty rows may be `undefined` entries (x-spreadsheet keeps them as
+    // holes/sparse entries — see myliang/x-spreadsheet#99). Tolerate them.
     const maxColIdx = rowList.reduce((max, r) => {
-      const keys = Object.keys(r.cells).map(Number);
+      const keys = Object.keys(r?.cells || {}).map(Number);
       return Math.max(max, ...keys);
     }, 0);
 
