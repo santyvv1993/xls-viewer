@@ -48,6 +48,8 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     webviewPanel: vscode.WebviewPanel,
     _token: vscode.CancellationToken
   ): Promise<void> {
+    console.log('[xls-viewer] resolveCustomEditor() for', document.uri.fsPath);
+
     // Configure WebView
     webviewPanel.webview.options = {
       enableScripts: true,
@@ -59,10 +61,12 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
 
     // Set HTML content
     webviewPanel.webview.html = this.getHtml(webviewPanel.webview);
+    console.log('[xls-viewer] WebView HTML set. Waiting for editor-ready...');
 
     // Handle messages from WebView
     webviewPanel.webview.onDidReceiveMessage(
       async (message: WebViewMessage) => {
+        console.log('[xls-viewer] 📩 Message from WebView:', message.type);
         switch (message.type) {
           case 'editor-ready':
             await this.sendWorkbookData(webviewPanel, document);
@@ -89,6 +93,7 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
       undefined,
       this.context.subscriptions
     );
+    console.log('[xls-viewer] onDidReceiveMessage handler registered');
 
     // Listen for VS Code theme changes and forward to WebView
     this.context.subscriptions.push(
@@ -152,15 +157,25 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     webviewPanel: vscode.WebviewPanel,
     document: XlsDocument
   ): Promise<void> {
+    console.log('[xls-viewer] sendWorkbookData() parsing', document.uri.fsPath);
     try {
+      const t0 = Date.now();
       const data = await document.bridge.readWorkbook();
+      console.log(`[xls-viewer] ✅ Parsed in ${Date.now() - t0}ms — ${data.sheets.length} sheet(s), ${data.fileName}`);
       this.postMessage(webviewPanel, {
         type: 'load-workbook',
         data,
       });
+      console.log('[xls-viewer] 📤 load-workbook sent to WebView');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
-      vscode.window.showErrorMessage(`Failed to open file: ${msg}`);
+      console.error('[xls-viewer] ❌ readWorkbook failed:', err);
+      // Tell the WebView to stop loading and show the error (fixes infinite spinner)
+      this.postMessage(webviewPanel, {
+        type: 'show-error',
+        data: { message: `No se pudo abrir el archivo: ${msg}` },
+      });
+      vscode.window.showErrorMessage(`xls-viewer: ${msg}`);
     }
   }
 

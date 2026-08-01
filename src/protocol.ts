@@ -24,6 +24,11 @@ export interface SaveErrorMessage {
   data: { message: string };
 }
 
+export interface ShowErrorMessage {
+  type: 'show-error';
+  data: { message: string };
+}
+
 export interface ShowLoadingMessage {
   type: 'show-loading';
   data: { message: string };
@@ -38,6 +43,7 @@ export type HostMessage =
   | ThemeChangedMessage
   | SaveSuccessMessage
   | SaveErrorMessage
+  | ShowErrorMessage
   | ShowLoadingMessage
   | HideLoadingMessage;
 

@@ -107,6 +107,14 @@ let currentData: WorkbookData | null = null;
 let xssInstance: XSSInstance | null = null;
 let isDirty = false;
 
+// ─── Logging helper (shows in WebView DevTools: Ctrl+Shift+I) ───
+
+function log(...args: unknown[]): void {
+  console.log('[xls-viewer-webview]', ...args);
+}
+
+log('Script started');
+
 // ─── DOM References ─────────────────────────────────────
 
 function $(id: string): HTMLElement {
@@ -126,6 +134,8 @@ const btnSave = $('#btn-save') as HTMLButtonElement;
 const btnExportJson = $('#btn-export-json') as HTMLButtonElement;
 const btnExportCsv = $('#btn-export-csv') as HTMLButtonElement;
 const xssContainer = $('#xss-container');
+
+log('DOM elements resolved. x_spreadsheet global:', typeof (window as unknown as Record<string, unknown>).x_spreadsheet);
 
 // ─── Convert WorkbookData → x-spreadsheet format ────────
 
@@ -210,6 +220,7 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
 // ─── Load data into x-spreadsheet ──────────────────────
 
 function loadIntoSpreadsheet(data: WorkbookData): void {
+  log('loadIntoSpreadsheet() — sheets:', data.sheets?.length);
   currentData = data;
 
   // Clear container
@@ -225,9 +236,11 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
   // Create x-spreadsheet instance
   const xss = (window as unknown as Record<string, unknown>).x_spreadsheet;
   if (!xss) {
+    log('❌ x_spreadsheet global is undefined');
     showError('x-spreadsheet library failed to load');
     return;
   }
+  log('✅ x_spreadsheet global found, creating instance...');
 
   const xssData = toXSSFormat(data);
   xssInstance = (xss as (el: HTMLElement | string, opts?: Record<string, unknown>) => XSSInstance)(
@@ -367,8 +380,10 @@ function showLoading(message: string): void {
 
 window.addEventListener('message', (event: MessageEvent) => {
   const msg = event.data;
+  log('📩 Message from host:', msg.type);
   switch (msg.type) {
     case 'load-workbook':
+      log('  → sheets:', msg.data?.sheets?.length, '| fileName:', msg.data?.fileName);
       loadIntoSpreadsheet(msg.data);
       break;
 
@@ -381,6 +396,10 @@ window.addEventListener('message', (event: MessageEvent) => {
     case 'save-error':
       showError('Save failed: ' + msg.data.message);
       btnSave.disabled = false;
+      break;
+
+    case 'show-error':
+      showError(msg.data.message);
       break;
 
     case 'show-loading':
@@ -438,4 +457,6 @@ btnExportCsv.addEventListener('click', () => {
 // ─── Initialize ──────────────────────────────────────────
 
 // Tell the host the editor is ready
+log('Sending editor-ready to host...');
 vscode.postMessage({ type: 'editor-ready' });
+log('editor-ready sent ✓');
