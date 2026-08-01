@@ -92,6 +92,7 @@ export class XlsBridge {
       sheets,
       activeSheet: 0,
       fileName: path.basename(this.filePath),
+      originalFormat: path.extname(this.filePath).toLowerCase() === '.xls' ? 'xls' : 'xlsx',
       sheetMeta,
     };
   }

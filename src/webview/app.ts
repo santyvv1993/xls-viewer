@@ -20,6 +20,7 @@ interface WorkbookData {
   sheets: SheetData[];
   activeSheet: number;
   fileName: string;
+  originalFormat: 'xls' | 'xlsx';
   sheetMeta?: Record<number, {
     colWidths?: Record<number, number>;
     rowHeights?: Record<number, number>;
@@ -435,6 +436,7 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
 
   // Update UI
   fileNameEl.textContent = data.fileName;
+  const fmtTag = data.originalFormat === 'xls' ? '⚠️ .xls (legacy)' : '.xlsx';
   const totalRows = data.sheets.reduce((sum, s) => sum + s.rows.length, 0);
   const totalCols = data.sheets.reduce(
     (max, s) =>
@@ -444,7 +446,7 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
       ),
     0
   );
-  statusEl.textContent = `${data.sheets.length} sheet(s), ${totalRows} rows × ${totalCols} cols`;
+  statusEl.textContent = `${fmtTag} — ${data.sheets.length} sheet(s), ${totalRows} rows × ${totalCols} cols`;
   btnExportJson.disabled = false;
   btnExportCsv.disabled = false;
 }

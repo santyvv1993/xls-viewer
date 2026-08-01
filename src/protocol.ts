@@ -120,6 +120,8 @@ export interface WorkbookData {
   sheets: SheetData[];
   activeSheet: number;
   fileName: string;
+  /** 'xls' (BIFF8) or 'xlsx' — drives format-specific behavior */
+  originalFormat: 'xls' | 'xlsx';
   /** Per-sheet metadata preserved from the original file (column widths, etc.) */
   sheetMeta?: Record<number, SheetMeta>;
 }

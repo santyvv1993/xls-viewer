@@ -249,11 +249,12 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
       let savedAsCopy = false;
 
       if (ext === '.xls') {
-        // Legacy binary — always save to a new .xlsx file
+        // BIFF8 legacy binary — SheetJS CE CANNOT write styles to this format.
+        // Always save to a new .xlsx file; the original stays intact.
         const uri = await vscode.window.showSaveDialog({
-          title: 'Guardar copia como .xlsx (preserva formato)',
+          title: '⚠️ .xls (legacy) — guardar como .xlsx para preservar formato',
           defaultUri: vscode.Uri.file(
-            document.uri.fsPath.replace(/\.xls$/i, '.xlsx')
+            document.uri.fsPath.replace(/\.xls$/i, '-edited.xlsx')
           ),
           filters: { 'Excel Workbook': ['xlsx'] },
         });
