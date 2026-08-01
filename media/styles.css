@@ -48,6 +48,26 @@ body {
   cursor: default;
 }
 
+#sheet-label {
+  font-size: 11px;
+  color: var(--vscode-descriptionForeground);
+  margin-left: 12px;
+}
+
+#sheet-select {
+  background: var(--vscode-dropdown-background);
+  color: var(--vscode-dropdown-foreground);
+  border: 1px solid var(--vscode-dropdown-border);
+  padding: 2px 4px;
+  font-size: 12px;
+  max-width: 200px;
+  border-radius: 2px;
+}
+
+#sheet-select:disabled {
+  opacity: 0.5;
+}
+
 #toolbar .spacer {
   flex: 1;
 }

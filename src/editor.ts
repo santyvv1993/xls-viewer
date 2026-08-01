@@ -325,6 +325,10 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
       <button id="btn-save" disabled>💾 Save</button>
       <button id="btn-export-json" disabled>📄 Export JSON</button>
       <button id="btn-export-csv" disabled>📄 Export CSV</button>
+      <label id="sheet-label" for="sheet-select">📑 Sheet:</label>
+      <select id="sheet-select" disabled title="Select sheet">
+        <option>Loading...</option>
+      </select>
       <div class="spacer"></div>
       <span id="file-name"></span>
       <span id="status">Ready</span>

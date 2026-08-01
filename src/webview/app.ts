@@ -176,6 +176,7 @@ const fileNameEl = $('#file-name');
 const btnSave = $('#btn-save') as HTMLButtonElement;
 const btnExportJson = $('#btn-export-json') as HTMLButtonElement;
 const btnExportCsv = $('#btn-export-csv') as HTMLButtonElement;
+const sheetSelect = $('#sheet-select') as HTMLSelectElement;
 const xssContainer = $('#xss-container');
 
 log('DOM elements resolved. x_spreadsheet global:', typeof (window as unknown as Record<string, unknown>).x_spreadsheet);
@@ -261,6 +262,50 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
   });
 }
 
+// ─── Sheet dropdown ↔ bottom-bar tabs sync ─────────────
+
+let sheetSyncWired = false;
+
+/**
+ * Keeps the toolbar sheet <select> and x-spreadsheet's bottom-bar tabs
+ * in sync in both directions. x-spreadsheet has no public API to switch
+ * sheets, so we click its <li> tab elements programmatically.
+ */
+function setupSheetSync(): void {
+  // Dropdown → tabs: user picks a sheet in the toolbar
+  sheetSelect.onchange = () => {
+    const name = sheetSelect.selectedOptions[0]?.textContent;
+    if (!name) return;
+    clickSheetTab(name);
+  };
+
+  // Tabs → dropdown: user clicks a tab in the bottom bar
+  if (!sheetSyncWired) {
+    sheetSyncWired = true;
+    document.addEventListener('click', (e) => {
+      const target = e.target as HTMLElement;
+      const li = target.closest('.x-spreadsheet-menu > li');
+      if (li && li.textContent) {
+        // Sync the dropdown selection with the clicked tab
+        const idx = Array.from(sheetSelect.options).findIndex(
+          (o) => o.textContent === li.textContent
+        );
+        if (idx >= 0) sheetSelect.selectedIndex = idx;
+      }
+    });
+  }
+}
+
+function clickSheetTab(name: string): void {
+  const items = document.querySelectorAll('.x-spreadsheet-menu > li');
+  for (const li of Array.from(items)) {
+    if (li.textContent === name) {
+      (li as HTMLElement).click();
+      return;
+    }
+  }
+}
+
 // ─── Load data into x-spreadsheet ──────────────────────
 
 function loadIntoSpreadsheet(data: WorkbookData): void {
@@ -308,6 +353,18 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
       vscode.postMessage({ type: 'dirty-changed', data: { isDirty: true } });
     }
   });
+
+  // Populate the sheet dropdown in the toolbar
+  sheetSelect.innerHTML = '';
+  data.sheets.forEach((s, idx) => {
+    const opt = document.createElement('option');
+    opt.value = String(idx);
+    opt.textContent = s.name;
+    if (idx === data.activeSheet) opt.selected = true;
+    sheetSelect.appendChild(opt);
+  });
+  sheetSelect.disabled = data.sheets.length <= 1;
+  setupSheetSync();
 
   // Update UI
   fileNameEl.textContent = data.fileName;
