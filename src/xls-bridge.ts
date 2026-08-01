@@ -261,52 +261,57 @@ export class XlsBridge {
     return 0;
   }
 
-  /**
-   * SheetJS 0.20.x types don't export a CellStyle type (cell.s is `any`).
-   * We model the shape we actually read/write here.
-   */
   private static readonly STYLE_SIDES = ['top', 'bottom', 'left', 'right'] as const;
 
+  /**
+   * Parse cell style from SheetJS.
+   *
+   * CRITICAL: SheetJS stores cell styles DIFFERENTLY depending on format:
+   *   XLSX  → nested:   s = { font: {bold:true}, fill: {fgColor:{rgb}}, alignment: {...}, border: {...} }
+   *   XLS   → flattened: s = { bold:true, fgColor:{rgb}, horizontal:"center", ... }
+   *
+   * This parser handles both formats by falling back from nested to flat.
+   */
   private parseStyle(s: Record<string, any>): CellStyle | undefined {
     const style: CellStyle = {};
-    const font = s.font as Record<string, any> | undefined;
-    if (font) {
-      if (font.bold) style.bold = true;
-      if (font.italic) style.italic = true;
-      if (font.underline) style.underline = true;
-      if (font.color && typeof font.color === 'object' && 'rgb' in font.color) {
-        style.color = (font.color as { rgb: string }).rgb;
+
+    // ── Font: nested (font.bold) or flat (bold directly on s) ──
+    const font: Record<string, any> | undefined = s.font || s;
+    if (font.bold) style.bold = true;
+    if (font.italic) style.italic = true;
+    if (font.underline) style.underline = true;
+    if (font.color && typeof font.color === 'object' && 'rgb' in font.color) {
+      style.color = (font.color as { rgb: string }).rgb;
+    }
+    if (typeof font.sz === 'number') style.fontSize = font.sz;
+    if (font.name) style.fontName = font.name;
+
+    // ── Fill: nested (fill.fgColor.rgb) or flat (fgColor.rgb directly) ──
+    const fillFg = ((s.fill as Record<string, any>)?.fgColor || s.fgColor) as { rgb?: string } | undefined;
+    if (fillFg?.rgb) {
+      style.bgColor = fillFg.rgb;
+    }
+
+    // ── Alignment: XLSX nested only (BIFF8 flattens horizontal/vertical) ──
+    const align = (s.alignment || s) as Record<string, any>;
+    if (align.horizontal) style.align = align.horizontal as CellStyle['align'];
+    if (align.vertical) style.valign = align.vertical as CellStyle['valign'];
+    if (align.wrapText || align.wrap) style.textWrap = true;
+
+    // ── Border: XLSX nested only (BIFF8 may store edge names flat) ──
+    const borderObj: Record<string, any> = {};
+    const nestedBorder = s.border as Record<string, any> | undefined;
+    for (const side of XlsBridge.STYLE_SIDES) {
+      // Nested: s.border.top = {style: 'thin', color: {rgb: 'FF0000'}}
+      const nb = nestedBorder?.[side];
+      if (nb?.style) {
+        borderObj[side] = { style: nb.style as BorderStyle['style'], color: nb.color?.rgb || '#000000' };
+        continue;
       }
-      if (typeof font.sz === 'number') style.fontSize = font.sz;
-      if (font.name) style.fontName = font.name;
+      // Flat BIFF8: s may have edge names like s.topStyle, s.topColor
+      // (SheetJS CE doesn't export flat borders; only XLSX does)
     }
-
-    const fill = s.fill as { fgColor?: { rgb?: string } } | undefined;
-    if (fill?.fgColor?.rgb) {
-      style.bgColor = fill.fgColor.rgb;
-    }
-
-    const alignment = s.alignment as Record<string, any> | undefined;
-    if (alignment) {
-      if (alignment.horizontal) style.align = alignment.horizontal as CellStyle['align'];
-      if (alignment.vertical) style.valign = alignment.vertical as CellStyle['valign'];
-      if (alignment.wrapText) style.textWrap = true;
-    }
-
-    const border: CellStyle['border'] = {};
-    const sheetBorder = s.border as Record<string, any> | undefined;
-    if (sheetBorder) {
-      for (const side of XlsBridge.STYLE_SIDES) {
-        const b = sheetBorder[side];
-        if (b && b.style) {
-          border[side] = {
-            style: b.style as BorderStyle['style'],
-            color: (b.color as { rgb?: string })?.rgb || '#000000',
-          };
-        }
-      }
-      if (Object.keys(border).length > 0) style.border = border;
-    }
+    if (Object.keys(borderObj).length > 0) style.border = borderObj;
 
     return Object.keys(style).length > 0 ? style : undefined;
   }
