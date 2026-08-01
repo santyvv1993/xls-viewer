@@ -190,7 +190,18 @@ const xssContainer = $('#xss-container');
 
 log('DOM elements resolved. x_spreadsheet global:', typeof (window as unknown as Record<string, unknown>).x_spreadsheet);
 
-// ─── Convert WorkbookData → x-spreadsheet format ────────
+// ─── x-spreadsheet format conversion ─────────────────────
+
+/** 1-based column number → Excel column letter (1→'A', 27→'AA') */
+function colToLetters(n: number): string {
+  let s = '';
+  while (n > 0) {
+    n--;
+    s = String.fromCharCode(65 + (n % 26)) + s;
+    n = Math.floor(n / 26);
+  }
+  return s;
+}
 
 function toXSSFormat(data: WorkbookData): XSSSheetData[] {
   return data.sheets.map((sheet) => {
