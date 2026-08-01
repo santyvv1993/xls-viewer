@@ -406,7 +406,13 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
   );
 
   // Load data
+  log('🔍 Merges count:', xssData.map(s => s.merges?.length || 0));
+  log('🔍 First merge:', xssData[0]?.merges?.[0]);
   xssInstance.loadData(xssData);
+  // Verify merges were loaded
+  const afterData = xssInstance.getData();
+  log('🔍 After loadData — merges:', afterData[0]?.merges?.length || 0);
+  log('🔍 After loadData — first merge:', afterData[0]?.merges?.[0]);
 
   // Apply freeze pane (from the ACTIVE sheet's metadata)
   const activeMeta = data.sheetMeta?.[data.activeSheet];
