@@ -366,19 +366,24 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
       }
 
       // Row heights + hidden rows
+      // IMPORTANT: merge into the EXISTING rows object that toXSSFormat()
+      // built — it already contains all cell data. Overwriting s.rows
+      // would destroy every cell and break merges.
       if (meta.rowHeights || meta.hiddenRows?.length) {
-        const rows: Record<number, Record<string, unknown>> = {};
+        const existingRows = (s.rows as Record<number, any>) || {};
         if (meta.rowHeights) {
           Object.entries(meta.rowHeights).forEach(([key, h]) => {
-            rows[Number(key)] = { height: h };
+            const ri = Number(key);
+            if (!existingRows[ri]) existingRows[ri] = {};
+            existingRows[ri].height = h;
           });
         }
         if (meta.hiddenRows) {
           meta.hiddenRows.forEach((r: number) => {
-            rows[r] = { ...(rows[r] || {}), hidden: true };
+            if (!existingRows[r]) existingRows[r] = {};
+            existingRows[r].hidden = true;
           });
         }
-        (s as any).rows = { ...rows, len: Object.keys(rows).length || (data.sheets[0]?.rows?.length || 20) };
       }
 
       // Auto-filter
