@@ -443,13 +443,12 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
         }
       }
 
-      // Auto-filter: pass the original filter range so
-      // x-spreadsheet shows filter arrows on column headers.
-      // MUST include filters:[] — autoFilter.setData calls
-      // t.filters.map(...); undefined would crash.
-      if (meta.autoFilterRef) {
-        (s as any).autofilter = { ref: meta.autoFilterRef, filters: [] };
-      }
+      // Auto-filter: DISABLED. x-spreadsheet's filter UI breaks
+      // with programmatically-loaded data — clearing the entire
+      // view, hiding headers, and not filtering correctly. The
+      // autofilter ref from SheetJS is often wider than our data
+      // range, causing filter to access non-existent cells.
+      // In a read-only viewer, this is not worth the instability.
     });
   }
 

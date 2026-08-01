@@ -13,6 +13,14 @@ body {
 #xss-container {
   width: 100%;
   height: 100%;
+  /* The canvas background shows through for cells outside the
+     data range. Dark theme default is black — soften it. */
+  background-color: #1e1e22;
+}
+
+#xss-container canvas {
+  /* Same soft bg for the canvas element itself */
+  background-color: #1e1e22;
 }
 
 #app {
