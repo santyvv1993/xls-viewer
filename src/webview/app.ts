@@ -224,15 +224,14 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
             if (Object.keys(border).length > 0) xssStyle.border = border;
           }
 
-          const styleKey = `s${styleCounter++}`;
-          xssStyles[styleKey] = xssStyle;
-          def.style = parseInt(styleKey.substring(1));
+          // x-spreadsheet expects style KEYS to be numeric strings ("0", "1", ...)
+          // and cells to reference them by number, because it looks up
+          // this.styles[cell.style] directly (Object.keys must resolve).
+          // Using "s0"/"s1" keys with numeric refs → styles[0] is undefined → crash.
+          const styleIdx = styleCounter++;
+          xssStyles[String(styleIdx)] = xssStyle;
+          def.style = styleIdx;
         }
-
-        // Handle merges
-        const merge = sheet.merges.find(
-          (m) => m.row <= 0 && m.col <= colIdx && m.row + m.rowspan > 0 && m.col + m.colspan > colIdx
-        );
 
         cells[colIdx] = def;
       });
