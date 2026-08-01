@@ -7,13 +7,22 @@ import type { WorkbookData, HostMessage, WebViewMessage, SheetData } from './pro
 // XSS data types for export data coming from the WebView
 interface XssSheetData {
   name: string;
-  rows: XssCellRow[];
+  rows: XssCellRow[] | Record<number, XssCellRow>;
   styles?: Record<string, unknown>;
   merges?: string[];
 }
 
 interface XssCellRow {
   cells: Record<number, { text: string; style?: number }>;
+}
+
+/** rows may arrive as array or as object keyed by row index */
+function toRowArray(rows: XssCellRow[] | Record<number, XssCellRow>): XssCellRow[] {
+  if (Array.isArray(rows)) return rows;
+  return Object.keys(rows)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((k) => rows[k]);
 }
 
 /**
@@ -277,7 +286,8 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
       }
 
       const lines: string[] = [];
-      sheet.rows.forEach((row) => {
+      const rowList = toRowArray(sheet.rows);
+      rowList.forEach((row) => {
         const cols: string[] = [];
         const cells = row.cells || {};
         let maxKey = 0;

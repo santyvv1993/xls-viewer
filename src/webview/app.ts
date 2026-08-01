@@ -66,7 +66,7 @@ interface XSSInstance {
 
 interface XSSSheetData {
   name: string;
-  rows: XSSCellRow[];
+  rows: XSSCellRow[] | Record<number, XSSCellRow>;
   merges?: string[];
   styles?: Record<string, XSSCellStyleDef>;
 }
@@ -384,22 +384,37 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
 
 // ─── Save handler ───────────────────────────────────────
 
+/**
+ * x-spreadsheet's getData() may return sheet.rows as an ARRAY
+ * ([{cells}, {cells}, ...]) or as an OBJECT keyed by row index
+ * ({0: {cells}, 1: {cells}, ...}) depending on how the data was
+ * loaded. Normalize to an array before processing.
+ */
+function toRowArray(rows: XSSCellRow[] | Record<number, XSSCellRow>): XSSCellRow[] {
+  if (Array.isArray(rows)) return rows;
+  return Object.keys(rows)
+    .map(Number)
+    .sort((a, b) => a - b)
+    .map((k) => rows[k]);
+}
+
 function handleSave(): void {
   if (!xssInstance || !currentData) return;
 
   const xssData = xssInstance.getData();
   // Convert back to our format, preserving styles
   const sheets = xssData.map((s) => {
+    const rowList = toRowArray(s.rows);
     const rows: CellData[][] = [];
-    const maxRowIdx = s.rows.length;
-    const maxColIdx = s.rows.reduce((max, r) => {
+    const maxRowIdx = rowList.length;
+    const maxColIdx = rowList.reduce((max, r) => {
       const keys = Object.keys(r.cells).map(Number);
       return Math.max(max, ...keys);
     }, 0);
 
     for (let ri = 0; ri < maxRowIdx; ri++) {
       const row: CellData[] = [];
-      const cellRow = s.rows[ri]?.cells || {};
+      const cellRow = rowList[ri]?.cells || {};
       for (let ci = 0; ci <= maxColIdx; ci++) {
         const cell = cellRow[ci];
         if (cell) {
@@ -546,18 +561,20 @@ btnSave.addEventListener('click', handleSave);
 btnExportJson.addEventListener('click', () => {
   if (!xssInstance || !currentData) return;
   const xssData = xssInstance.getData();
+  const normalized = xssData.map((s) => ({ ...s, rows: toRowArray(s.rows) }));
   vscode.postMessage({
     type: 'export-json',
-    data: { sheetIndex: 0, allSheets: true, sheets: xssData },
+    data: { sheetIndex: 0, allSheets: true, sheets: normalized },
   });
 });
 
 btnExportCsv.addEventListener('click', () => {
   if (!xssInstance || !currentData) return;
   const xssData = xssInstance.getData();
+  const normalized = xssData.map((s) => ({ ...s, rows: toRowArray(s.rows) }));
   vscode.postMessage({
     type: 'export-csv',
-    data: { sheetIndex: 0, sheets: xssData },
+    data: { sheetIndex: 0, sheets: normalized },
   });
 });
 
