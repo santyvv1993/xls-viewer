@@ -159,8 +159,10 @@ log('Script started');
 // ─── DOM References ─────────────────────────────────────
 
 function $(id: string): HTMLElement {
-  const el = document.getElementById(id);
-  if (!el) throw new Error(`Element #${id} not found`);
+  // Accept both '$("#status")' and '$("status")'
+  const cleanId = id.startsWith('#') ? id.substring(1) : id;
+  const el = document.getElementById(cleanId);
+  if (!el) throw new Error(`Element #${cleanId} not found`);
   return el;
 }
 
