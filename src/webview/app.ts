@@ -271,6 +271,19 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
         const endCol = colToLetters(m.col + m.colspan);
         const endRow = m.row + m.rowspan;
         mergeStrings.push(`${startCol}${startRow}:${endCol}${endRow}`);
+
+        // CRITICAL: x-spreadsheet renders merges by checking
+        // cell.merge on each cell (getCellMerge → cell.merge).
+        // The merges array is only for UI operations. Without
+        // setting .merge on the top-left cell, the merge is
+        // invisible even though it exists in the merges list.
+        const topLeftRow = rows[m.row];
+        if (topLeftRow) {
+          const cell = topLeftRow.cells[m.col];
+          if (cell) {
+            cell.merge = [m.rowspan, m.colspan];
+          }
+        }
       });
 
     return {
@@ -410,8 +423,6 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
     xssContainer,
     {
       showBottomBar: true,
-      // READ-ONLY: xls-viewer is a consulta/visualization tool.
-      // x-spreadsheet's 'read' mode disables editing, paste, insert/delete.
       mode: 'read',
       row: { len: Math.max(data.sheets[0]?.rows?.length || 20, 20) },
       col: { len: 26 },
@@ -420,11 +431,6 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
 
   // Load data
   xssInstance.loadData(xssData);
-  // DEBUG: check if x-spreadsheet actually stored the merges
-  const verify = xssInstance.getData();
-  const m0 = verify[0];
-  log('🔍 sheet 0 merges after loadData:', JSON.stringify(m0?.merges?.slice(0, 3)));
-  log('🔍 sheet 0 merges count:', m0?.merges?.length || 0);
 
   // Apply freeze pane (from the ACTIVE sheet's metadata)
   const activeMeta = data.sheetMeta?.[data.activeSheet];
