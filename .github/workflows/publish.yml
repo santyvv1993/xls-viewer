@@ -1,0 +1,194 @@
+name: Publish Extension
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Extension version to publish (major.minor.patch)
+        required: true
+        type: string
+      pre_release:
+        description: Publish as pre-release
+        required: true
+        default: false
+        type: boolean
+      push_changes:
+        description: Commit versioned files back to the repository
+        required: true
+        default: true
+        type: boolean
+      create_tag:
+        description: Create and push tag v<version>
+        required: true
+        default: true
+        type: boolean
+      publish_vscode_marketplace:
+        description: Publish to Visual Studio Code Marketplace (Microsoft). Disable if you only want OpenVSX or the version already exists.
+        required: true
+        default: true
+        type: boolean
+      publish_open_vsx:
+        description: Also publish to OpenVSX registry (Eclipse Foundation, reaches Kiro/Cursor/Windsurf/etc.)
+        required: true
+        default: true
+        type: boolean
+      vsix_path:
+        description: Path to a pre-built .vsix file (if set, skips the in-workflow packaging step). Useful for re-publishing to OpenVSX only.
+        required: false
+        default: ''
+        type: string
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Validate version input
+        run: |
+          if [[ ! "${{ inputs.version }}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Version must match major.minor.patch"
+            exit 1
+          fi
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply version to package.json
+        run: npm pkg set version="${{ inputs.version }}"
+
+      - name: Verify extension
+        run: npm run verify
+
+      - name: Commit version changes
+        if: ${{ inputs.push_changes }}
+        run: |
+          if git diff --quiet; then
+            echo "No version changes to commit."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package.json package-lock.json CHANGELOG.md README.md
+          git commit -m "release: v${{ inputs.version }}"
+          git push
+
+      - name: Create tag
+        if: ${{ inputs.create_tag }}
+        run: |
+          if git rev-parse "v${{ inputs.version }}" >/dev/null 2>&1; then
+            echo "Tag v${{ inputs.version }} already exists — skipping creation."
+          else
+            git tag "v${{ inputs.version }}"
+            git push origin "v${{ inputs.version }}"
+          fi
+
+      - name: Package VSIX
+        if: ${{ !inputs.vsix_path }}
+        run: npx @vscode/vsce package
+        env:
+          # Suppress VSCE telemetry during package
+          VSCE_TELEMETRY: 'false'
+
+      - name: Copy pre-built VSIX into workspace
+        if: ${{ inputs.vsix_path }}
+        run: |
+          mkdir -p /tmp/vsix-in
+          cp "${{ inputs.vsix_path }}" "/tmp/vsix-in/xls-viewer-${{ inputs.version }}.vsix"
+          mv "/tmp/vsix-in/xls-viewer-${{ inputs.version }}.vsix" "./xls-viewer-${{ inputs.version }}.vsix"
+          ls -la "xls-viewer-${{ inputs.version }}.vsix"
+
+      - name: Generate release notes
+        id: release_notes
+        run: |
+          {
+            echo 'NOTES<<EOF'
+            echo "## v${{ inputs.version }}"
+            echo ""
+            awk '/^## /{c++} c==1{print} c==2{exit}' CHANGELOG.md
+            echo ""
+            echo "**Full Changelog:** https://github.com/${{ github.repository }}/compare/v${{ inputs.version }}...master"
+            echo 'EOF'
+          } >> "$GITHUB_ENV"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VSIX_FILE="xls-viewer-${{ inputs.version }}.vsix"
+          if gh release view "v${{ inputs.version }}" >/dev/null 2>&1; then
+            echo "Release v${{ inputs.version }} already exists — uploading VSIX only."
+            gh release upload "v${{ inputs.version }}" "$VSIX_FILE" --clobber
+          else
+            echo "Creating release v${{ inputs.version }}..."
+            PRERELEASE_FLAG=""
+            if [ "${{ inputs.pre_release }}" = "true" ]; then
+              PRERELEASE_FLAG="--prerelease"
+            fi
+            gh release create "v${{ inputs.version }}" \
+              --title "v${{ inputs.version }}" \
+              --notes "$NOTES" \
+              $PRERELEASE_FLAG \
+              "$VSIX_FILE"
+          fi
+
+      # ─── VSCode Marketplace ────────────────────────────────────────────────
+      # Gated by publish_vscode_marketplace toggle.
+      # Uses --skip-duplicate so it fails silently if version already exists.
+      - name: Publish pre-release (VSCode Marketplace)
+        if: ${{ inputs.publish_vscode_marketplace && inputs.pre_release }}
+        run: |
+          echo "Publishing to VSCode Marketplace (pre-release)..."
+          npx @vscode/vsce publish --pre-release --skip-duplicate -p "$VSCE_PAT"
+          echo "✅ Done (skipped if version already exists)"
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+
+      - name: Publish stable release (VSCode Marketplace)
+        if: ${{ inputs.publish_vscode_marketplace && !inputs.pre_release }}
+        run: |
+          echo "Publishing to VSCode Marketplace (stable)..."
+          npx @vscode/vsce publish --skip-duplicate -p "$VSCE_PAT"
+          echo "✅ Done (skipped if version already exists)"
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+
+      # ─── OpenVSX (Eclipse Foundation) ────────────────────────────────────
+      # Publishes to open-vsx.org, the registry used by Kiro, Cursor,
+      # Windsurf, VSCodium, code-server, Eclipse Theia, Gitpod, GitHub
+      # Codespaces, and any other VS Code-compatible IDE that does not
+      # use Microsoft's proprietary Marketplace.
+      #
+      # Requires OPEN_VSX_TOKEN secret in repo settings.
+      # Generate it at: https://open-vsx.org/user-settings/tokens
+      - name: Publish to OpenVSX (stable)
+        if: ${{ inputs.publish_open_vsx && !inputs.pre_release }}
+        run: |
+          set -euo pipefail
+          VSIX_FILE="xls-viewer-${{ inputs.version }}.vsix"
+          echo "Publishing $VSIX_FILE to OpenVSX..."
+          npx --yes ovsx publish "$VSIX_FILE" -p "$OPEN_VSX_TOKEN"
+          echo "✅ Published to https://open-vsx.org/extension/santyvv/xls-viewer (${{ inputs.version }})"
+        env:
+          OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}
+
+      - name: Publish to OpenVSX (pre-release)
+        if: ${{ inputs.publish_open_vsx && inputs.pre_release }}
+        run: |
+          set -euo pipefail
+          VSIX_FILE="xls-viewer-${{ inputs.version }}.vsix"
+          echo "Publishing $VSIX_FILE to OpenVSX as pre-release..."
+          npx --yes ovsx publish "$VSIX_FILE" --pre-release -p "$OPEN_VSX_TOKEN"
+        env:
+          OPEN_VSX_TOKEN: ${{ secrets.OPEN_VSX_TOKEN }}

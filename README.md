@@ -2,7 +2,10 @@
 
 View **.xls** (Excel 97-2004) files directly in VS Code — with full fidelity to the original formatting.
 
-![XLS Viewer icon](media/icon.png)
+[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)]()
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-v0.2.0-brightgreen.svg)](https://marketplace.visualstudio.com/items?itemName=santyvv.xls-viewer)
+[![Open VSX](https://img.shields.io/badge/Open%20VSX-v0.2.0-purple.svg)](https://open-vsx.org/extension/santyvv/xls-viewer)
 
 ## Features
 
@@ -14,6 +17,7 @@ View **.xls** (Excel 97-2004) files directly in VS Code — with full fidelity t
 - **📑 Multiple sheets** — dropdown + tabs to navigate
 - **🔍 Read-only** — the original file is NEVER modified. Safe for production data.
 - **📄 Export to JSON / CSV** — extract data for pipelines
+- **📅 Readable dates** — dates normalized to DD/MM/YYYY
 - **🌙 Dark/Light theme** — follows your VS Code theme
 - **⚡ Fast** — canvas-based rendering with virtual scrolling
 
@@ -22,6 +26,35 @@ View **.xls** (Excel 97-2004) files directly in VS Code — with full fidelity t
 Legacy `.xls` files (Excel 97-2004 binary format) are still everywhere in enterprise and banking systems, but almost no VS Code extension handles them well. Most only support modern `.xlsx`, and the all-in-one office extensions treat `.xls` as an afterthought.
 
 XLS Viewer is **focused on exactly one job**: viewing legacy `.xls` files with their formatting intact, safely and read-only.
+
+## Installation
+
+### VS Code Marketplace (recommended)
+
+1. Open VS Code
+2. Go to **Extensions** (`Ctrl+Shift+X`)
+3. Search for **"XLS Viewer"**
+4. Click **Install**
+
+Or from the command palette (`Ctrl+Shift+P`):
+```
+ext install santyvv.xls-viewer
+```
+
+### Open VSX (for Cursor, Windsurf, VSCodium, code-server, etc.)
+
+Install from [open-vsx.org](https://open-vsx.org/extension/santyvv/xls-viewer):
+
+```bash
+ovsx install santyvv.xls-viewer
+```
+
+### Manual (VSIX)
+
+Download the `.vsix` from the [GitHub Releases](https://github.com/santyvv1993/xls-viewer/releases), then:
+
+1. VS Code → Extensions → `...` → **Install from VSIX...**
+2. Select the downloaded file
 
 ## Usage
 
@@ -53,7 +86,7 @@ See [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-MIT
+[MIT](LICENSE) © 2026 Santiago Valencia
 
 ## Support
 

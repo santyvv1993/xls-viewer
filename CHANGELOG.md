@@ -12,10 +12,23 @@ All notable changes to this project will be documented in this file.
 - Selector de archivos limitado a `.xls` / `.XLS`
 
 ### Added
-- Lectura de estilos BIFF8 planos (.xls): colores, fonts, bold, alineación (fix crítico)
-- Metadatos del archivo: column widths, row heights, freeze pane, hidden rows/cols, autofilter
+- Lectura de estilos BIFF8 planos (.xls): colores, fonts, bold, alineación
+- Metadatos del archivo: column widths, row heights, freeze pane, hidden rows/cols
+- Merges (Combinar y Centrar) con renderizado correcto
+- Fechas normalizadas a DD/MM/YYYY
+- Celdas vacías con fondo gris suave (menos contraste que el negro)
 - Export a JSON y CSV conservados (solo consulta)
 - Status bar indica `🔍 .xls (solo lectura)`
+- Workflow de publicación dual: VS Code Marketplace + OpenVSX
+
+### Fixed
+- Colores con hex sin `#` que Canvas 2D no reconocía (se veían negros)
+- Alineación de BIFF8 no exportada por SheetJS CE (merges sin centrar)
+- Datos corridos una columna cuando el rango no empieza en A1
+- Inyección de rowHeights que sobreescribía las celdas
+- Filtro que descartaba merges con col ≥ 1
+- `cell.merge` nunca se seteaba (los merges no renderizaban)
+- Crash de autofilter (`filters.map` sobre undefined)
 
 ## [0.1.0] - 2026-07-30
 
