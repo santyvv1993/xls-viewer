@@ -453,12 +453,20 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
   }
 
   // ── Sanitize: guarantee every sheet has a merges array ──
-  // x-spreadsheet setData calls merges.setData(t.merges) which
-  // does t.map(...). If t.merges is undefined → "Cannot read
-  // properties of undefined (reading 'map')" crash.
-  xssData.forEach((s) => {
-    if (!Array.isArray((s as any).merges)) (s as any).merges = [];
+  let badSheets = 0;
+  xssData.forEach((s, i) => {
+    const m = (s as any).merges;
+    if (m === undefined) {
+      badSheets++;
+      log('⚠️ Sheet', i, 'merges is UNDEFINED, fixing...');
+      (s as any).merges = [];
+    } else if (!Array.isArray(m)) {
+      badSheets++;
+      log('⚠️ Sheet', i, 'merges is', typeof m, ', fixing...');
+      (s as any).merges = [];
+    }
   });
+  log('🧹 Merges sanitization: fixed', badSheets, 'bad sheets');
 
   xssInstance = (xss as (el: HTMLElement | string, opts?: Record<string, unknown>) => XSSInstance)(
     xssContainer,
