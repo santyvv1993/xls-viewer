@@ -494,6 +494,12 @@ window.addEventListener('message', (event: MessageEvent) => {
       statusEl.textContent = 'Saved ✓';
       break;
 
+    case 'request-save':
+      // VS Code called saveCustomDocument (Ctrl+S) — send our live data
+      log('request-save received from host, sending save...');
+      handleSave();
+      break;
+
     case 'save-error':
       showError('Save failed: ' + msg.data.message);
       btnSave.disabled = false;

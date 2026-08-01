@@ -19,6 +19,10 @@ export interface SaveSuccessMessage {
   type: 'save-success';
 }
 
+export interface RequestSaveMessage {
+  type: 'request-save';
+}
+
 export interface SaveErrorMessage {
   type: 'save-error';
   data: { message: string };
@@ -42,6 +46,7 @@ export type HostMessage =
   | LoadWorkbookMessage
   | ThemeChangedMessage
   | SaveSuccessMessage
+  | RequestSaveMessage
   | SaveErrorMessage
   | ShowErrorMessage
   | ShowLoadingMessage

@@ -27,6 +27,11 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
   >();
   readonly onDidChangeCustomDocument = this._onDidChangeCustomDocument.event;
 
+  /** uri string → active WebView panel for that document */
+  private readonly webviews = new Map<string, vscode.WebviewPanel>();
+  /** uri string → resolver for a saveCustomDocument() call waiting on the WebView */
+  private readonly pendingSaves = new Map<string, () => void>();
+
   constructor(private readonly context: vscode.ExtensionContext) {}
 
   /**
@@ -65,6 +70,15 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     webviewPanel.webview.html = this.getHtml(webviewPanel.webview);
     log('WebView HTML set. Waiting for editor-ready...');
 
+    // Track this panel for saveCustomDocument() lookups
+    const uriKey = document.uri.toString();
+    this.webviews.set(uriKey, webviewPanel);
+    webviewPanel.onDidDispose(() => {
+      this.webviews.delete(uriKey);
+      this.pendingSaves.get(uriKey)?.();
+      this.pendingSaves.delete(uriKey);
+    });
+
     // Handle messages from WebView
     webviewPanel.webview.onDidReceiveMessage(
       async (message: WebViewMessage) => {
@@ -76,6 +90,12 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
 
           case 'save':
             await this.handleSave(webviewPanel, document, message.data);
+            // Resolve any pending Ctrl+S from VS Code
+            const resolveSave = this.pendingSaves.get(uriKey);
+            if (resolveSave) {
+              resolveSave();
+              this.pendingSaves.delete(uriKey);
+            }
             break;
 
           case 'export-json':
@@ -119,46 +139,60 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     );
   }
 
-  // ─── Save handling ─────────────────────────────────────
+  // ─── Save handling (VS Code CustomEditorProvider API) ──
+  // NOTE: these method names are mandated by the interface:
+  // saveCustomDocument, saveCustomDocumentAs, revertCustomDocument,
+  // backupCustomDocument. VS Code calls them by EXACTLY these names —
+  // the old saveDocument/etc. names caused
+  // "saveCustomDocument is not a function" on Ctrl+S.
 
-  async saveDocument(
+  async saveCustomDocument(
     document: XlsDocument,
     cancellation: vscode.CancellationToken
   ): Promise<void> {
-    // Save is handled via the WebView's 'save' message.
-    // VS Code's automatic save (Ctrl+S) triggers this callback,
-    // but we rely on the WebView to send the latest data.
-    // If the WebView isn't open, we skip (no changes possible).
+    const uriKey = document.uri.toString();
+    const webview = this.webviews.get(uriKey);
+    if (!webview) return; // nothing open → nothing to save
+
+    // The WebView holds the live (edited) data. Ask it to send the
+    // 'save' message, and resolve once the write actually completed.
+    return new Promise<void>((resolve) => {
+      this.pendingSaves.set(uriKey, resolve);
+      this.postMessage(webview, { type: 'request-save' });
+    });
   }
 
-  async saveDocumentAs(
+  async saveCustomDocumentAs(
     document: XlsDocument,
     destination: vscode.Uri,
     cancellation: vscode.CancellationToken
   ): Promise<void> {
-    // Not implemented for now — save only works on the original file
-    throw new Error('Save As is not supported yet');
+    // Save As: copy current on-disk file to the new location.
+    // (Live unsaved edits are not carried over — acceptable for now.)
+    const fs = await import('fs');
+    fs.copyFileSync(document.uri.fsPath, destination.fsPath);
   }
 
-  async revertDocument(
+  async revertCustomDocument(
     document: XlsDocument,
     cancellation: vscode.CancellationToken
   ): Promise<void> {
-    // Reload the document from disk
-    // The WebView will need to be notified, but for now skip
+    // Reload from disk and push fresh data to the WebView
+    const webview = this.webviews.get(document.uri.toString());
+    if (webview) {
+      await this.sendWorkbookData(webview, document);
+    }
   }
 
-  async backupDocument(
+  async backupCustomDocument(
     document: XlsDocument,
     context: vscode.CustomDocumentBackupContext,
     cancellation: vscode.CancellationToken
   ): Promise<vscode.CustomDocumentBackup> {
-    // Simple backup — copy the file
-    const dest = new vscode.Uri(context.destination);
-    await document.bridge.writeWorkbook(
-      await document.bridge.readWorkbook()
-    );
-    return { id: dest.toString(), delete: () => {} };
+    // Copy the on-disk file to the backup destination (crash recovery)
+    const fs = await import('fs');
+    fs.copyFileSync(document.uri.fsPath, context.destination.fsPath);
+    return { id: context.destination.toString(), delete: () => {} };
   }
 
   // ─── Private ───────────────────────────────────────────
