@@ -252,6 +252,27 @@ export class XlsBridge {
       rows.push(row);
     }
 
+    // ── Post-process: merge centering ──────────────────────────
+    // SheetJS CE for BIFF8 (.xls) does NOT export alignment
+    // information (horizontal/vertical). Merged cells in Excel are
+    // almost always centered — "Combinar y Centrar" is the default
+    // operation. Apply centering heuristically to every merge's
+    // top-left cell so the text appears where users expect it.
+    if (sheet['!merges']) {
+      for (const m of sheet['!merges']) {
+        const mr = m.s.r;
+        const mc = m.s.c;
+        // Ensure the row & cell slots exist
+        while (rows.length <= mr) rows.push([]);
+        const row = rows[mr];
+        while (row.length <= mc) row.push({ value: null });
+        const cell = row[mc];
+        if (!cell.style) cell.style = {};
+        if (!cell.style.align) cell.style.align = 'center';
+        if (!cell.style.valign) cell.style.valign = 'center';
+      }
+    }
+
     return { name: this.wb!.SheetNames[this.getSheetIndex(sheet)] || 'Sheet', rows, merges };
   }
 
