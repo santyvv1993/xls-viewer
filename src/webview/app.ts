@@ -107,11 +107,52 @@ let currentData: WorkbookData | null = null;
 let xssInstance: XSSInstance | null = null;
 let isDirty = false;
 
-// ─── Logging helper (shows in WebView DevTools: Ctrl+Shift+I) ───
+// ─── Logging helper (shows in WebView DevTools AND forwards to host Output) ───
 
 function log(...args: unknown[]): void {
   console.log('[xls-viewer-webview]', ...args);
+  try {
+    vscode.postMessage({
+      type: 'webview-log',
+      data: { message: args.map(String).join(' ') },
+    });
+  } catch {
+    // ignore — host might not be ready yet
+  }
 }
+
+// Capture uncaught errors and forward them to the host Output channel
+window.addEventListener('error', (event: ErrorEvent) => {
+  console.error('[xls-viewer-webview] Uncaught:', event.error || event.message);
+  try {
+    vscode.postMessage({
+      type: 'webview-error',
+      data: {
+        message: `Uncaught: ${event.message} @ ${event.filename}:${event.lineno}`,
+        error: event.error?.stack || event.error?.message || String(event.error),
+      },
+    });
+  } catch {
+    // ignore
+  }
+});
+
+// Capture unhandled promise rejections too
+window.addEventListener('unhandledrejection', (event: PromiseRejectionEvent) => {
+  const reason = event.reason;
+  console.error('[xls-viewer-webview] Unhandled rejection:', reason);
+  try {
+    vscode.postMessage({
+      type: 'webview-error',
+      data: {
+        message: `Unhandled rejection: ${String(reason)}`,
+        error: reason?.stack || reason?.message || String(reason),
+      },
+    });
+  } catch {
+    // ignore
+  }
+});
 
 log('Script started');
 

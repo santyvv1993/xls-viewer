@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { XlsDocument } from './document';
 import { XlsBridge } from './xls-bridge';
+import { log, logError } from './logger';
 import type { WorkbookData, HostMessage, WebViewMessage } from './protocol';
 
 // XSS data types for export data coming from the WebView
@@ -49,6 +50,7 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     _token: vscode.CancellationToken
   ): Promise<void> {
     console.log('[xls-viewer] resolveCustomEditor() for', document.uri.fsPath);
+    log('resolveCustomEditor() for ' + document.uri.fsPath);
 
     // Configure WebView
     webviewPanel.webview.options = {
@@ -61,12 +63,12 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
 
     // Set HTML content
     webviewPanel.webview.html = this.getHtml(webviewPanel.webview);
-    console.log('[xls-viewer] WebView HTML set. Waiting for editor-ready...');
+    log('WebView HTML set. Waiting for editor-ready...');
 
     // Handle messages from WebView
     webviewPanel.webview.onDidReceiveMessage(
       async (message: WebViewMessage) => {
-        console.log('[xls-viewer] 📩 Message from WebView:', message.type);
+        log('📩 Message from WebView: ' + message.type);
         switch (message.type) {
           case 'editor-ready':
             await this.sendWorkbookData(webviewPanel, document);
@@ -88,12 +90,20 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
             // The CustomDocument API marks dirty automatically via undo stack,
             // but we use this for the WebView to tell us about changes
             break;
+
+          case 'webview-log':
+            log(`[webview] ${message.data.message}`);
+            break;
+
+          case 'webview-error':
+            logError(`[webview] ${message.data.message}`, message.data.error);
+            break;
         }
       },
       undefined,
       this.context.subscriptions
     );
-    console.log('[xls-viewer] onDidReceiveMessage handler registered');
+    log('onDidReceiveMessage handler registered');
 
     // Listen for VS Code theme changes and forward to WebView
     this.context.subscriptions.push(
@@ -157,19 +167,19 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     webviewPanel: vscode.WebviewPanel,
     document: XlsDocument
   ): Promise<void> {
-    console.log('[xls-viewer] sendWorkbookData() parsing', document.uri.fsPath);
+    log('sendWorkbookData() parsing ' + document.uri.fsPath);
     try {
       const t0 = Date.now();
       const data = await document.bridge.readWorkbook();
-      console.log(`[xls-viewer] ✅ Parsed in ${Date.now() - t0}ms — ${data.sheets.length} sheet(s), ${data.fileName}`);
+      log(`✅ Parsed in ${Date.now() - t0}ms — ${data.sheets.length} sheet(s), ${data.fileName}`);
       this.postMessage(webviewPanel, {
         type: 'load-workbook',
         data,
       });
-      console.log('[xls-viewer] 📤 load-workbook sent to WebView');
+      log('📤 load-workbook sent to WebView');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Unknown error';
-      console.error('[xls-viewer] ❌ readWorkbook failed:', err);
+      logError('readWorkbook failed', err);
       // Tell the WebView to stop loading and show the error (fixes infinite spinner)
       this.postMessage(webviewPanel, {
         type: 'show-error',

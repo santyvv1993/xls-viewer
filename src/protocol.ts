@@ -80,6 +80,16 @@ export interface EditorReadyMessage {
   type: 'editor-ready';
 }
 
+export interface WebViewLogMessage {
+  type: 'webview-log';
+  data: { message: string };
+}
+
+export interface WebViewErrorMessage {
+  type: 'webview-error';
+  data: { message: string; error?: string };
+}
+
 export interface DirtyChangedMessage {
   type: 'dirty-changed';
   data: { isDirty: boolean };
@@ -90,6 +100,8 @@ export type WebViewMessage =
   | ExportJsonMessage
   | ExportCsvMessage
   | EditorReadyMessage
+  | WebViewLogMessage
+  | WebViewErrorMessage
   | DirtyChangedMessage;
 
 // ─── Data Models ──────────────────────────────────────────
