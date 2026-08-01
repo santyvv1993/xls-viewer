@@ -281,7 +281,9 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
         if (topLeftRow) {
           const cell = topLeftRow.cells[m.col];
           if (cell) {
-            cell.merge = [m.rowspan, m.colspan];
+            // x-spreadsheet stores merge as [ADDITIONAL rows, ADDITIONAL cols]
+            // (NOT total). A 1-row × 6-col merge → cell.merge = [0, 5].
+            cell.merge = [m.rowspan - 1, m.colspan - 1];
           }
         }
       });
