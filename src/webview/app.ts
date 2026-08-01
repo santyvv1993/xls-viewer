@@ -215,31 +215,25 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
     // a softer dark gray so empty cells don't hurt the eyes,
     // without overriding cells that have real formatting.
     const emptyStyleId = styleCounter++;
-    xssStyles[String(emptyStyleId)] = { bgcolor: '#2a2a2e' };
+    xssStyles[String(emptyStyleId)] = { bgcolor: '#3c3c42' };
 
-    // Determine the data column range (skip padding columns)
-    let minCol = Infinity, maxCol = -1;
+    // (minCol/maxCol no longer used — we paint ALL null cells
+    // including pre-padded columns so the grid looks uniform)
+    let _minCol = 0, _maxCol = 0;
     sheet.rows.forEach((row) => {
       row.forEach((cell, ci) => {
         if (cell.value !== null) {
-          if (ci < minCol) minCol = ci;
-          if (ci > maxCol) maxCol = ci;
+          if (ci > _maxCol) _maxCol = ci;
         }
       });
     });
-    if (minCol === Infinity) minCol = 0;
-    if (maxCol < 0) maxCol = 0;
 
     sheet.rows.forEach((row) => {
       const cells: Record<number, XSSCellDef> = {};
       row.forEach((cell, colIdx) => {
         if (cell.value === null) {
-          // Fill empty cells within the data range with the
-          // shared empty style, so they show as soft gray
-          // instead of harsh black.
-          if (colIdx >= minCol && colIdx <= maxCol) {
-            cells[colIdx] = { text: '', style: emptyStyleId };
-          }
+          // Empty cell → soft gray bg across the entire grid
+          cells[colIdx] = { text: '', style: emptyStyleId };
           return;
         }
 
