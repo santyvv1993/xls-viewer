@@ -118,7 +118,7 @@ jobs:
             echo ""
             awk '/^## /{c++} c==1{print} c==2{exit}' CHANGELOG.md
             echo ""
-            echo "**Full Changelog:** https://github.com/${{ github.repository }}/compare/v${{ inputs.version }}...master"
+            echo "**Full Changelog:** https://github.com/${{ github.repository }}/compare/v${{ inputs.version }}...main"
             echo 'EOF'
           } >> "$GITHUB_ENV"
 
