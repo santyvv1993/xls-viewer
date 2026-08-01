@@ -1,8 +1,8 @@
 {
   "name": "xls-viewer",
   "displayName": "XLS Viewer",
-  "description": "View and edit .xls and .xlsx files directly in VS Code — with full spreadsheet editing, formatting, and export to JSON/CSV",
-  "version": "0.1.0",
+  "description": "View legacy .xls files (Excel 97-2004) with full formatting fidelity — read-only, safe for production data. Export to JSON/CSV.",
+  "version": "0.2.0",
   "publisher": "santyvv",
   "license": "MIT",
   "repository": {
@@ -19,10 +19,11 @@
   "keywords": [
     "excel",
     "xls",
-    "xlsx",
+    "legacy",
     "spreadsheet",
     "viewer",
-    "editor"
+    "read-only",
+    "consultation"
   ],
   "icon": "media/icon.png",
   "main": "./out/extension.js",
@@ -39,13 +40,7 @@
             "filenamePattern": "*.xls"
           },
           {
-            "filenamePattern": "*.xlsx"
-          },
-          {
             "filenamePattern": "*.XLS"
-          },
-          {
-            "filenamePattern": "*.XLSX"
           }
         ],
         "priority": "default"

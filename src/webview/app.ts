@@ -116,7 +116,6 @@ interface XSSBorderDef {
 
 let currentData: WorkbookData | null = null;
 let xssInstance: XSSInstance | null = null;
-let isDirty = false;
 
 // ─── Logging helper (shows in WebView DevTools AND forwards to host Output) ───
 
@@ -184,7 +183,6 @@ const errorEl = $('#error');
 const errorMessage = $('#error-message');
 const btnDismissError = $('#btn-dismiss-error') as HTMLButtonElement;
 const fileNameEl = $('#file-name');
-const btnSave = $('#btn-save') as HTMLButtonElement;
 const btnExportJson = $('#btn-export-json') as HTMLButtonElement;
 const btnExportCsv = $('#btn-export-csv') as HTMLButtonElement;
 const sheetSelect = $('#sheet-select') as HTMLSelectElement;
@@ -394,6 +392,9 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
     xssContainer,
     {
       showBottomBar: true,
+      // READ-ONLY: xls-viewer is a consulta/visualization tool.
+      // x-spreadsheet's 'read' mode disables editing, paste, insert/delete.
+      mode: 'read',
       row: { len: Math.max(data.sheets[0]?.rows?.length || 20, 20) },
       col: { len: 26 },
     }
@@ -412,16 +413,6 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
     }
   }
 
-  // Listen for changes → mark dirty
-  xssInstance.on('change', () => {
-    if (!isDirty) {
-      isDirty = true;
-      btnSave.disabled = false;
-      statusEl.textContent = 'Unsaved changes';
-      vscode.postMessage({ type: 'dirty-changed', data: { isDirty: true } });
-    }
-  });
-
   // Populate the sheet dropdown in the toolbar
   sheetSelect.innerHTML = '';
   data.sheets.forEach((s, idx) => {
@@ -436,7 +427,7 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
 
   // Update UI
   fileNameEl.textContent = data.fileName;
-  const fmtTag = data.originalFormat === 'xls' ? '⚠️ .xls (legacy)' : '.xlsx';
+  const fmtTag = '🔍 .xls (solo lectura)';
   const totalRows = data.sheets.reduce((sum, s) => sum + s.rows.length, 0);
   const totalCols = data.sheets.reduce(
     (max, s) =>
@@ -451,7 +442,7 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
   btnExportCsv.disabled = false;
 }
 
-// ─── Save handler ───────────────────────────────────────
+// ─── Helpers for exports ────────────────────────────────
 
 /**
  * x-spreadsheet's getData() may return sheet.rows as an ARRAY
@@ -465,121 +456,6 @@ function toRowArray(rows: XSSCellRow[] | Record<number, XSSCellRow>): XSSCellRow
     .map(Number)
     .sort((a, b) => a - b)
     .map((k) => rows[k]);
-}
-
-/** Parse "A1:B2" or "A1" → MergeRange (0-based) */
-function parseMergeRange(addr: string): MergeRange {
-  const [start, end] = addr.split(':');
-  const parseCell = (a: string): { row: number; col: number } => {
-    const m = /^([A-Z]+)(\d+)$/.exec(a);
-    if (!m) return { row: 0, col: 0 };
-    let col = 0;
-    for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
-    return { row: parseInt(m[2], 10) - 1, col: col - 1 };
-  };
-  const s = parseCell(start);
-  const e = parseCell(end || start);
-  return {
-    row: s.row,
-    col: s.col,
-    rowspan: e.row - s.row + 1,
-    colspan: e.col - s.col + 1,
-  };
-}
-
-function handleSave(): void {
-  if (!xssInstance || !currentData) return;
-
-  const xssData = xssInstance.getData();
-  // Convert back to our format, preserving styles
-  const sheets = xssData.map((s, sIdx) => {
-    const rowList = toRowArray(s.rows);
-    const rows: CellData[][] = [];
-    const maxRowIdx = rowList.length;
-    // Empty rows may be `undefined` entries (x-spreadsheet keeps them as
-    // holes/sparse entries — see myliang/x-spreadsheet#99). Tolerate them.
-    const maxColIdx = rowList.reduce((max, r) => {
-      const keys = Object.keys(r?.cells || {}).map(Number);
-      return Math.max(max, ...keys);
-    }, 0);
-
-    for (let ri = 0; ri < maxRowIdx; ri++) {
-      const row: CellData[] = [];
-      const cellRow = rowList[ri]?.cells || {};
-      for (let ci = 0; ci <= maxColIdx; ci++) {
-        const cell = cellRow[ci];
-        if (cell) {
-          // Preserve the ORIGINAL value's type when the text didn't change:
-          // x-spreadsheet only exposes formatted text, so an untouched
-          // number cell would otherwise be saved back as a string.
-          const orig = currentData?.sheets?.[sIdx]?.rows?.[ri]?.[ci]?.value;
-          let value: string | number | boolean = cell.text;
-          if (orig !== undefined && orig !== null) {
-            if (String(orig) === cell.text) {
-              value = orig;
-            } else if (
-              typeof orig === 'number' &&
-              cell.text.trim() !== '' &&
-              !Number.isNaN(Number(cell.text))
-            ) {
-              value = Number(cell.text);
-            }
-          }
-          const cellData: CellData = { value };
-
-          // Extract style from x-spreadsheet's style index
-          if (cell.style !== undefined && cell.style !== null && s.styles) {
-            const xssStyle = s.styles[String(cell.style)];
-            if (xssStyle) {
-              const style: CellStyle = {};
-              if (xssStyle.bold) style.bold = true;
-              if (xssStyle.italic) style.italic = true;
-              if (xssStyle.underline) style.underline = true;
-              if (xssStyle.color) style.color = xssStyle.color;
-              if (xssStyle.bgcolor) style.bgColor = xssStyle.bgcolor;
-              if (xssStyle.align) style.align = xssStyle.align;
-              if (xssStyle.valign) style.valign = xssStyle.valign;
-              if (xssStyle.textwrap) style.textWrap = true;
-              if (xssStyle.font) {
-                if (xssStyle.font.size) style.fontSize = xssStyle.font.size;
-                if (xssStyle.font.name) style.fontName = xssStyle.font.name;
-              }
-              if (xssStyle.border) {
-                style.border = {};
-                for (const [side, b] of Object.entries(xssStyle.border)) {
-                  if (Array.isArray(b) && b.length >= 1) {
-                    style.border[side] = { style: b[0] as string, color: b[1] || '#000000' };
-                  }
-                }
-              }
-              if (Object.keys(style).length > 0) cellData.style = style;
-            }
-          }
-
-          row.push(cellData);
-        } else {
-          row.push({ value: null });
-        }
-      }
-      rows.push(row);
-    }
-
-    // Extract merges from x-spreadsheet ("A1:B2" strings → MergeRange)
-    const merges: MergeRange[] = (s.merges || []).map(parseMergeRange);
-
-    return { name: s.name, rows, merges };
-  });
-
-  statusEl.textContent = 'Saving...';
-  btnSave.disabled = true;
-
-  vscode.postMessage({
-    type: 'save',
-    data: {
-      sheets,
-      activeSheet: 0,
-    },
-  });
 }
 
 // ─── Error / Loading display ────────────────────────────
@@ -611,29 +487,6 @@ window.addEventListener('message', (event: MessageEvent) => {
     case 'load-workbook':
       log('  → sheets:', msg.data?.sheets?.length, '| fileName:', msg.data?.fileName);
       loadIntoSpreadsheet(msg.data);
-      break;
-
-    case 'save-success':
-      isDirty = false;
-      btnSave.disabled = true;
-      statusEl.textContent = 'Saved ✓';
-      break;
-
-    case 'save-cancelled':
-      // User cancelled the save dialog — re-enable the button
-      btnSave.disabled = false;
-      statusEl.textContent = 'Save cancelled';
-      break;
-
-    case 'request-save':
-      // VS Code called saveCustomDocument (Ctrl+S) — send our live data
-      log('request-save received from host, sending save...');
-      handleSave();
-      break;
-
-    case 'save-error':
-      showError('Save failed: ' + msg.data.message);
-      btnSave.disabled = false;
       break;
 
     case 'show-error':
@@ -671,8 +524,6 @@ function applyTheme(theme: 'dark' | 'light'): void {
 }
 
 // ─── Button handlers ────────────────────────────────────
-
-btnSave.addEventListener('click', handleSave);
 
 btnExportJson.addEventListener('click', () => {
   if (!xssInstance || !currentData) return;

@@ -1,9 +1,7 @@
 import * as vscode from 'vscode';
-import * as path from 'path';
 import { XlsDocument } from './document';
-import { XlsBridge } from './xls-bridge';
 import { log, logError } from './logger';
-import type { WorkbookData, HostMessage, WebViewMessage, SheetData } from './protocol';
+import type { HostMessage, WebViewMessage } from './protocol';
 
 // XSS data types for export data coming from the WebView
 interface XssSheetData {
@@ -27,20 +25,13 @@ function toRowArray(rows: XssCellRow[] | Record<number, XssCellRow>): XssCellRow
 }
 
 /**
- * Custom editor provider for .xls/.xlsx files.
- * Opens a WebView with the spreadsheet grid.
+ * Custom editor provider for .xls files.
+ * READ-ONLY: this extension is a viewer/consultation tool — the
+ * original file is never modified. Uses CustomReadonlyEditorProvider
+ * (no save/backup/revert methods needed).
  */
-export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocument> {
+export class XlsEditorProvider implements vscode.CustomReadonlyEditorProvider<XlsDocument> {
   public static viewType = 'xls-viewer.xlsEditor';
-  private readonly _onDidChangeCustomDocument = new vscode.EventEmitter<
-    vscode.CustomDocumentEditEvent<XlsDocument>
-  >();
-  readonly onDidChangeCustomDocument = this._onDidChangeCustomDocument.event;
-
-  /** uri string → active WebView panel for that document */
-  private readonly webviews = new Map<string, vscode.WebviewPanel>();
-  /** uri string → resolver for a saveCustomDocument() call waiting on the WebView */
-  private readonly pendingSaves = new Map<string, () => void>();
 
   constructor(private readonly context: vscode.ExtensionContext) {}
 
@@ -64,7 +55,6 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     webviewPanel: vscode.WebviewPanel,
     _token: vscode.CancellationToken
   ): Promise<void> {
-    console.log('[xls-viewer] resolveCustomEditor() for', document.uri.fsPath);
     log('resolveCustomEditor() for ' + document.uri.fsPath);
 
     // Configure WebView
@@ -80,15 +70,6 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     webviewPanel.webview.html = this.getHtml(webviewPanel.webview);
     log('WebView HTML set. Waiting for editor-ready...');
 
-    // Track this panel for saveCustomDocument() lookups
-    const uriKey = document.uri.toString();
-    this.webviews.set(uriKey, webviewPanel);
-    webviewPanel.onDidDispose(() => {
-      this.webviews.delete(uriKey);
-      this.pendingSaves.get(uriKey)?.();
-      this.pendingSaves.delete(uriKey);
-    });
-
     // Handle messages from WebView
     webviewPanel.webview.onDidReceiveMessage(
       async (message: WebViewMessage) => {
@@ -98,27 +79,12 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
             await this.sendWorkbookData(webviewPanel, document);
             break;
 
-          case 'save':
-            await this.handleSave(webviewPanel, document, message.data);
-            // Resolve any pending Ctrl+S from VS Code
-            const resolveSave = this.pendingSaves.get(uriKey);
-            if (resolveSave) {
-              resolveSave();
-              this.pendingSaves.delete(uriKey);
-            }
-            break;
-
           case 'export-json':
             await this.handleExportJson(document, message.data);
             break;
 
           case 'export-csv':
             await this.handleExportCsv(document, message.data);
-            break;
-
-          case 'dirty-changed':
-            // The CustomDocument API marks dirty automatically via undo stack,
-            // but we use this for the WebView to tell us about changes
             break;
 
           case 'webview-log':
@@ -149,62 +115,6 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
     );
   }
 
-  // ─── Save handling (VS Code CustomEditorProvider API) ──
-  // NOTE: these method names are mandated by the interface:
-  // saveCustomDocument, saveCustomDocumentAs, revertCustomDocument,
-  // backupCustomDocument. VS Code calls them by EXACTLY these names —
-  // the old saveDocument/etc. names caused
-  // "saveCustomDocument is not a function" on Ctrl+S.
-
-  async saveCustomDocument(
-    document: XlsDocument,
-    cancellation: vscode.CancellationToken
-  ): Promise<void> {
-    const uriKey = document.uri.toString();
-    const webview = this.webviews.get(uriKey);
-    if (!webview) return; // nothing open → nothing to save
-
-    // The WebView holds the live (edited) data. Ask it to send the
-    // 'save' message, and resolve once the write actually completed.
-    return new Promise<void>((resolve) => {
-      this.pendingSaves.set(uriKey, resolve);
-      this.postMessage(webview, { type: 'request-save' });
-    });
-  }
-
-  async saveCustomDocumentAs(
-    document: XlsDocument,
-    destination: vscode.Uri,
-    cancellation: vscode.CancellationToken
-  ): Promise<void> {
-    // Save As: copy current on-disk file to the new location.
-    // (Live unsaved edits are not carried over — acceptable for now.)
-    const fs = await import('fs');
-    fs.copyFileSync(document.uri.fsPath, destination.fsPath);
-  }
-
-  async revertCustomDocument(
-    document: XlsDocument,
-    cancellation: vscode.CancellationToken
-  ): Promise<void> {
-    // Reload from disk and push fresh data to the WebView
-    const webview = this.webviews.get(document.uri.toString());
-    if (webview) {
-      await this.sendWorkbookData(webview, document);
-    }
-  }
-
-  async backupCustomDocument(
-    document: XlsDocument,
-    context: vscode.CustomDocumentBackupContext,
-    cancellation: vscode.CancellationToken
-  ): Promise<vscode.CustomDocumentBackup> {
-    // Copy the on-disk file to the backup destination (crash recovery)
-    const fs = await import('fs');
-    fs.copyFileSync(document.uri.fsPath, context.destination.fsPath);
-    return { id: context.destination.toString(), delete: () => {} };
-  }
-
   // ─── Private ───────────────────────────────────────────
 
   private async sendWorkbookData(
@@ -230,80 +140,6 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
         data: { message: `No se pudo abrir el archivo: ${msg}` },
       });
       vscode.window.showErrorMessage(`xls-viewer: ${msg}`);
-    }
-  }
-
-  private async handleSave(
-    webviewPanel: vscode.WebviewPanel,
-    document: XlsDocument,
-    data: { sheets: SheetData[]; activeSheet: number }
-  ): Promise<void> {
-    try {
-      // ── Save protection (2026-07-30) ──────────────────────────
-      // SheetJS CE cannot write styles to legacy .xls (BIFF8), and
-      // re-serializing destroys formatting. Never silently overwrite:
-      //   .xls  → force "Save As .xlsx" (a new file; original untouched)
-      //   .xlsx → ask before overwriting the original
-      const ext = path.extname(document.uri.fsPath).toLowerCase();
-      let targetPath = document.uri.fsPath;
-      let savedAsCopy = false;
-
-      if (ext === '.xls') {
-        // BIFF8 legacy binary — SheetJS CE CANNOT write styles to this format.
-        // Always save to a new .xlsx file; the original stays intact.
-        const uri = await vscode.window.showSaveDialog({
-          title: '⚠️ .xls (legacy) — guardar como .xlsx para preservar formato',
-          defaultUri: vscode.Uri.file(
-            document.uri.fsPath.replace(/\.xls$/i, '-edited.xlsx')
-          ),
-          filters: { 'Excel Workbook': ['xlsx'] },
-        });
-        if (!uri) {
-          this.postMessage(webviewPanel, { type: 'save-cancelled' });
-          return;
-        }
-        targetPath = uri.fsPath;
-        savedAsCopy = true;
-      } else {
-        const choice = await vscode.window.showWarningMessage(
-          '¿Sobrescribir el archivo original? El formato que xls-viewer no preserva se perderá en el archivo original.',
-          { modal: true },
-          'Sobrescribir original',
-          'Guardar como...'
-        );
-        if (choice === undefined) {
-          this.postMessage(webviewPanel, { type: 'save-cancelled' });
-          return;
-        }
-        if (choice === 'Guardar como...') {
-          const uri = await vscode.window.showSaveDialog({
-            title: 'Guardar copia',
-            defaultUri: document.uri,
-            filters: { 'Excel Workbook': ['xlsx'], 'Excel 97-2004': ['xls'] },
-          });
-          if (!uri) {
-            this.postMessage(webviewPanel, { type: 'save-cancelled' });
-            return;
-          }
-          targetPath = uri.fsPath;
-          savedAsCopy = true;
-        }
-      }
-
-      await document.bridge.writeWorkbook(data, targetPath);
-      this.postMessage(webviewPanel, { type: 'save-success' });
-      if (savedAsCopy) {
-        vscode.window.showInformationMessage(
-          `Guardado en: ${path.basename(targetPath)} (el original no fue modificado)`
-        );
-      }
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Unknown error';
-      logError('writeWorkbook failed', err);
-      this.postMessage(webviewPanel, {
-        type: 'save-error',
-        data: { message: msg },
-      });
     }
   }
 
@@ -424,7 +260,6 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
 <body>
   <div id="app">
     <div id="toolbar">
-      <button id="btn-save" disabled>💾 Save</button>
       <button id="btn-export-json" disabled>📄 Export JSON</button>
       <button id="btn-export-csv" disabled>📄 Export CSV</button>
       <label id="sheet-label" for="sheet-select">📑 Sheet:</label>
