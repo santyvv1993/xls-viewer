@@ -269,7 +269,7 @@ export class XlsBridge {
         const cell = row[mc];
         if (!cell.style) cell.style = {};
         if (!cell.style.align) cell.style.align = 'center';
-        if (!cell.style.valign) cell.style.valign = 'center';
+        if (!cell.style.valign) cell.style.valign = 'middle';
       }
     }
 
