@@ -428,6 +428,10 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
       mode: 'read',
       row: { len: Math.max(data.sheets[0]?.rows?.length || 20, 20) },
       col: { len: 26 },
+      style: {
+        // Soft gray default bg for empty cells instead of harsh black
+        bgcolor: '#2a2a2e',
+      },
     }
   );
 
