@@ -2,7 +2,7 @@
 
 View and edit **.xls** and **.xlsx** files directly in VS Code — with full spreadsheet editing, formatting, and export to JSON/CSV.
 
-![XLS Viewer icon](media/icon.svg)
+![XLS Viewer icon](media/icon.png)
 
 ## Features
 

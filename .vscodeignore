@@ -6,4 +6,10 @@ node_modules/**
 src/**
 tsconfig.json
 build.js
+publisher.json
+IDEA.md
 *.vsix
+docs/**
+test-sample.xlsx
+media/icon.svg
+out/*.map
