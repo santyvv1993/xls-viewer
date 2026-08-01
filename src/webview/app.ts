@@ -414,11 +414,12 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
         }
       }
 
-      // Auto-filter: intentionally NOT injected.
-      // x-spreadsheet shows filter arrows on column headers when
-      // autofilter is present, but the filter UI is buggy with
-      // programmatically loaded data. Since this is a read-only
-      // viewer, filtering adds no value — just visual noise.
+      // Auto-filter: pass the original filter range so
+      // x-spreadsheet shows filter arrows on column headers.
+      // With empty filters/sort, no filter is active on load.
+      if (meta.autoFilterRef) {
+        (s as any).autofilter = { ref: meta.autoFilterRef };
+      }
     });
   }
 
