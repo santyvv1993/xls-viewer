@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import { XlsDocument } from './document';
 import { XlsBridge } from './xls-bridge';
 import { log, logError } from './logger';
-import type { WorkbookData, HostMessage, WebViewMessage } from './protocol';
+import type { WorkbookData, HostMessage, WebViewMessage, SheetData } from './protocol';
 
 // XSS data types for export data coming from the WebView
 interface XssSheetData {
@@ -21,7 +21,7 @@ interface XssCellRow {
  * Opens a WebView with the spreadsheet grid.
  */
 export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocument> {
-  private static viewType = 'xls-viewer.xlsEditor';
+  public static viewType = 'xls-viewer.xlsEditor';
   private readonly _onDidChangeCustomDocument = new vscode.EventEmitter<
     vscode.CustomDocumentEditEvent<XlsDocument>
   >();
@@ -226,7 +226,7 @@ export class XlsEditorProvider implements vscode.CustomEditorProvider<XlsDocumen
   private async handleSave(
     webviewPanel: vscode.WebviewPanel,
     document: XlsDocument,
-    data: WorkbookData
+    data: { sheets: SheetData[]; activeSheet: number }
   ): Promise<void> {
     try {
       await document.bridge.writeWorkbook(data);

@@ -47,7 +47,7 @@ export class XlsBridge {
    * Write workbook data back to file.
    * Uses atomic write (temp file + rename) to prevent corruption.
    */
-  async writeWorkbook(data: WorkbookData): Promise<void> {
+  async writeWorkbook(data: { sheets: SheetData[] }): Promise<void> {
     if (!this.wb) {
       throw new Error('No workbook loaded. Call readWorkbook() first.');
     }
@@ -165,38 +165,43 @@ export class XlsBridge {
     return 0;
   }
 
-  private parseStyle(s: XLSX.CellStyle): CellData['style'] {
-    const style: CellData['style'] = {};
+  /**
+   * SheetJS 0.20.x types don't export a CellStyle type (cell.s is `any`).
+   * We model the shape we actually read/write here.
+   */
+  private static readonly STYLE_SIDES = ['top', 'bottom', 'left', 'right'] as const;
 
-    if (s.font) {
-      if (s.font.bold) style.bold = true;
-      if (s.font.italic) style.italic = true;
-      if (s.font.underline) style.underline = true;
-      if (s.font.color && typeof s.font.color === 'object' && 'rgb' in s.font.color) {
-        style.color = (s.font.color as { rgb: string }).rgb;
+  private parseStyle(s: Record<string, any>): CellStyle | undefined {
+    const style: CellStyle = {};
+    const font = s.font as Record<string, any> | undefined;
+    if (font) {
+      if (font.bold) style.bold = true;
+      if (font.italic) style.italic = true;
+      if (font.underline) style.underline = true;
+      if (font.color && typeof font.color === 'object' && 'rgb' in font.color) {
+        style.color = (font.color as { rgb: string }).rgb;
       }
-      if (typeof s.font.sz === 'number') style.fontSize = s.font.sz;
-      if (s.font.name) style.fontName = s.font.name;
+      if (typeof font.sz === 'number') style.fontSize = font.sz;
+      if (font.name) style.fontName = font.name;
     }
 
-    if (s.fill) {
-      const fill = s.fill as { fgColor?: { rgb?: string } };
-      if (fill.fgColor?.rgb) {
-        style.bgColor = fill.fgColor.rgb;
-      }
+    const fill = s.fill as { fgColor?: { rgb?: string } } | undefined;
+    if (fill?.fgColor?.rgb) {
+      style.bgColor = fill.fgColor.rgb;
     }
 
-    if (s.alignment) {
-      if (s.alignment.horizontal) style.align = s.alignment.horizontal as CellData['style']['align'];
-      if (s.alignment.vertical) style.valign = s.alignment.vertical as CellData['style']['valign'];
-      if (s.alignment.wrapText) style.textWrap = true;
+    const alignment = s.alignment as Record<string, any> | undefined;
+    if (alignment) {
+      if (alignment.horizontal) style.align = alignment.horizontal as CellStyle['align'];
+      if (alignment.vertical) style.valign = alignment.vertical as CellStyle['valign'];
+      if (alignment.wrapText) style.textWrap = true;
     }
 
-    if (s.border) {
-      const border: CellStyle['border'] = {};
-      const sides: Array<'top' | 'bottom' | 'left' | 'right'> = ['top', 'bottom', 'left', 'right'];
-      for (const side of sides) {
-        const b = s.border[side];
+    const border: CellStyle['border'] = {};
+    const sheetBorder = s.border as Record<string, any> | undefined;
+    if (sheetBorder) {
+      for (const side of XlsBridge.STYLE_SIDES) {
+        const b = sheetBorder[side];
         if (b && b.style) {
           border[side] = {
             style: b.style as BorderStyle['style'],
@@ -207,20 +212,21 @@ export class XlsBridge {
       if (Object.keys(border).length > 0) style.border = border;
     }
 
-    return style;
+    return Object.keys(style).length > 0 ? style : undefined;
   }
 
-  private serializeStyle(style: CellData['style']): XLSX.CellStyle {
-    const s: XLSX.CellStyle = {};
+  private serializeStyle(style: CellStyle): Record<string, any> {
+    const s: Record<string, any> = {};
 
     if (style.bold || style.italic || style.underline || style.fontSize || style.fontName) {
-      s.font = {};
-      if (style.bold) s.font.bold = true;
-      if (style.italic) s.font.italic = true;
-      if (style.underline) s.font.underline = true;
-      if (style.fontSize) s.font.sz = style.fontSize;
-      if (style.fontName) s.font.name = style.fontName;
-      if (style.color) s.font.color = { rgb: style.color };
+      const font: Record<string, any> = {};
+      if (style.bold) font.bold = true;
+      if (style.italic) font.italic = true;
+      if (style.underline) font.underline = true;
+      if (style.fontSize) font.sz = style.fontSize;
+      if (style.fontName) font.name = style.fontName;
+      if (style.color) font.color = { rgb: style.color };
+      s.font = font;
     }
 
     if (style.bgColor) {
@@ -228,10 +234,11 @@ export class XlsBridge {
     }
 
     if (style.align || style.valign || style.textWrap) {
-      s.alignment = {};
-      if (style.align) s.alignment.horizontal = style.align;
-      if (style.valign) s.alignment.vertical = style.valign;
-      if (style.textWrap) s.alignment.wrapText = true;
+      const alignment: Record<string, any> = {};
+      if (style.align) alignment.horizontal = style.align;
+      if (style.valign) alignment.vertical = style.valign;
+      if (style.textWrap) alignment.wrapText = true;
+      s.alignment = alignment;
     }
 
     return s;

@@ -125,7 +125,8 @@ export interface SheetData {
 
 export interface CellData {
   value: string | number | boolean | null;
-  type?: 's' | 'n' | 'b' | 'd'; // string, number, boolean, date
+  /** Excel data type — SheetJS may return 'e' (error) or 'z' (empty) */
+  type?: 's' | 'n' | 'b' | 'd' | 'e' | 'z';
   style?: CellStyle;
 }
 

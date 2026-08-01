@@ -56,9 +56,11 @@
   "scripts": {
     "build": "node build.js",
     "watch": "node build.js --watch",
+    "check": "tsc --noEmit",
+    "verify": "npm run check && npm run build",
     "lint": "eslint src/",
     "package": "vsce package",
-    "vscode:prepublish": "npm run build"
+    "vscode:prepublish": "npm run verify"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
