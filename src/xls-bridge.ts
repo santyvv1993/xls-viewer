@@ -228,6 +228,14 @@ export class XlsBridge {
 
     for (let r = range.s.r; r <= range.e.r; r++) {
       const row: CellData[] = [];
+      // ── Column alignment fix ───────────────────────────────
+      // If the SheetJS range starts at a column other than A
+      // (e.g. "B1:N37"), we must preserve the column offset so
+      // that column B stays at position 1, not 0. Otherwise the
+      // grid shifts left and all merges/headers are misaligned.
+      for (let pad = 0; pad < range.s.c; pad++) {
+        row.push({ value: null });
+      }
       for (let c = range.s.c; c <= range.e.c; c++) {
         const addr = XLSX.utils.encode_cell({ r, c });
         const cell = sheet[addr];
