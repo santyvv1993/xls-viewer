@@ -209,10 +209,39 @@ function toXSSFormat(data: WorkbookData): XSSSheetData[] {
     const xssStyles: Record<string, XSSCellStyleDef> = {};
     let styleCounter = 0;
 
+    // ── Pre-allocate an "empty cell" style ──────────────
+    // x-spreadsheet dark-theme default for cells w/o data
+    // is a harsh black (#000). Create one shared style with
+    // a softer dark gray so empty cells don't hurt the eyes,
+    // without overriding cells that have real formatting.
+    const emptyStyleId = styleCounter++;
+    xssStyles[String(emptyStyleId)] = { bgcolor: '#2a2a2e' };
+
+    // Determine the data column range (skip padding columns)
+    let minCol = Infinity, maxCol = -1;
+    sheet.rows.forEach((row) => {
+      row.forEach((cell, ci) => {
+        if (cell.value !== null) {
+          if (ci < minCol) minCol = ci;
+          if (ci > maxCol) maxCol = ci;
+        }
+      });
+    });
+    if (minCol === Infinity) minCol = 0;
+    if (maxCol < 0) maxCol = 0;
+
     sheet.rows.forEach((row) => {
       const cells: Record<number, XSSCellDef> = {};
       row.forEach((cell, colIdx) => {
-        if (cell.value === null) return;
+        if (cell.value === null) {
+          // Fill empty cells within the data range with the
+          // shared empty style, so they show as soft gray
+          // instead of harsh black.
+          if (colIdx >= minCol && colIdx <= maxCol) {
+            cells[colIdx] = { text: '', style: emptyStyleId };
+          }
+          return;
+        }
 
         const def: XSSCellDef = {
           text: String(cell.value),
@@ -430,10 +459,6 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
       mode: 'read',
       row: { len: Math.max(data.sheets[0]?.rows?.length || 20, 20) },
       col: { len: 26 },
-      style: {
-        // Soft gray default bg for empty cells instead of harsh black
-        bgcolor: '#2a2a2e',
-      },
     }
   );
 
