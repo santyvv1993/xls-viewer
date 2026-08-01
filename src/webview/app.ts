@@ -20,6 +20,15 @@ interface WorkbookData {
   sheets: SheetData[];
   activeSheet: number;
   fileName: string;
+  sheetMeta?: Record<number, {
+    colWidths?: Record<number, number>;
+    rowHeights?: Record<number, number>;
+    hiddenCols?: number[];
+    hiddenRows?: number[];
+    freezeRows: number;
+    freezeCols: number;
+    autoFilterRef?: string;
+  }>;
 }
 
 interface SheetData {
@@ -61,6 +70,7 @@ interface XSSInstance {
   getData(): XSSSheetData[];
   on(event: string, callback: (...args: unknown[]) => void): XSSInstance;
   cellText(row: number, col: number, text: string, sheet?: number): XSSInstance;
+  freeze(row: number, col: number): XSSInstance;
   reRender(): XSSInstance;
 }
 
@@ -332,6 +342,53 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
   log('✅ x_spreadsheet global found, creating instance...');
 
   const xssData = toXSSFormat(data);
+
+  // Inject sheet metadata: column widths, row heights, freeze, autofilter
+  // (preserved from the original file via SheetJS !cols/!rows/!freeze/!autofilter)
+  if (data.sheetMeta) {
+    xssData.forEach((s, sIdx) => {
+      const meta = data.sheetMeta?.[sIdx];
+      if (!meta) return;
+
+      // Column widths + hidden columns
+      if (meta.colWidths || meta.hiddenCols?.length) {
+        const cols: Record<number, Record<string, unknown>> = {};
+        if (meta.colWidths) {
+          Object.entries(meta.colWidths).forEach(([key, w]) => {
+            cols[Number(key)] = { width: w };
+          });
+        }
+        if (meta.hiddenCols) {
+          meta.hiddenCols.forEach((c: number) => {
+            cols[c] = { ...(cols[c] || {}), hidden: true };
+          });
+        }
+        (s as any).cols = { ...cols, len: Object.keys(cols).length || 26 };
+      }
+
+      // Row heights + hidden rows
+      if (meta.rowHeights || meta.hiddenRows?.length) {
+        const rows: Record<number, Record<string, unknown>> = {};
+        if (meta.rowHeights) {
+          Object.entries(meta.rowHeights).forEach(([key, h]) => {
+            rows[Number(key)] = { height: h };
+          });
+        }
+        if (meta.hiddenRows) {
+          meta.hiddenRows.forEach((r: number) => {
+            rows[r] = { ...(rows[r] || {}), hidden: true };
+          });
+        }
+        (s as any).rows = { ...rows, len: Object.keys(rows).length || (data.sheets[0]?.rows?.length || 20) };
+      }
+
+      // Auto-filter
+      if (meta.autoFilterRef) {
+        (s as any).autofilter = { ref: meta.autoFilterRef, filters: [], sort: null };
+      }
+    });
+  }
+
   xssInstance = (xss as (el: HTMLElement | string, opts?: Record<string, unknown>) => XSSInstance)(
     xssContainer,
     {
@@ -343,6 +400,16 @@ function loadIntoSpreadsheet(data: WorkbookData): void {
 
   // Load data
   xssInstance.loadData(xssData);
+
+  // Apply freeze pane (from the ACTIVE sheet's metadata)
+  const activeMeta = data.sheetMeta?.[data.activeSheet];
+  if (activeMeta && (activeMeta.freezeRows > 0 || activeMeta.freezeCols > 0)) {
+    try {
+      xssInstance.freeze(activeMeta.freezeRows, activeMeta.freezeCols);
+    } catch {
+      // freeze is best-effort
+    }
+  }
 
   // Listen for changes → mark dirty
   xssInstance.on('change', () => {

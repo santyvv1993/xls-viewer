@@ -120,6 +120,24 @@ export interface WorkbookData {
   sheets: SheetData[];
   activeSheet: number;
   fileName: string;
+  /** Per-sheet metadata preserved from the original file (column widths, etc.) */
+  sheetMeta?: Record<number, SheetMeta>;
+}
+
+export interface SheetMeta {
+  /** Column widths in pixels (col index → px) */
+  colWidths?: Record<number, number>;
+  /** Row heights in pixels (row index → px) */
+  rowHeights?: Record<number, number>;
+  /** Hidden columns (set of column indices) */
+  hiddenCols?: number[];
+  /** Hidden rows (set of row indices) */
+  hiddenRows?: number[];
+  /** Freeze-pane split (row, column counts) */
+  freezeRows: number;
+  freezeCols: number;
+  /** Auto-filter range, e.g. "A1:Z100" */
+  autoFilterRef?: string;
 }
 
 export interface SheetData {

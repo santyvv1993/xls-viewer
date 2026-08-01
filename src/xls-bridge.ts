@@ -8,7 +8,7 @@
 import * as XLSX from 'xlsx';
 import * as fs from 'fs';
 import * as path from 'path';
-import type { WorkbookData, SheetData, CellData, MergeRange, CellStyle, BorderStyle } from './protocol';
+import type { WorkbookData, SheetData, SheetMeta, CellData, MergeRange, CellStyle, BorderStyle } from './protocol';
 
 export class XlsBridge {
   private wb: XLSX.WorkBook | null = null;
@@ -28,18 +28,71 @@ export class XlsBridge {
     });
 
     const sheets: SheetData[] = [];
-    this.wb.SheetNames.forEach((name) => {
+    const sheetMeta: Record<number, SheetMeta> = {};
+    this.wb.SheetNames.forEach((name, sIdx) => {
       const sheet = this.wb!.Sheets[name];
       if (!sheet) return;
 
       const sheetData = this.parseSheet(sheet);
       sheets.push(sheetData);
+
+      // Extract column widths, row heights, freeze, autofilter
+      const meta: SheetMeta = { freezeRows: 0, freezeCols: 0 };
+
+      if (sheet['!cols']) {
+        const cw: Record<number, number> = {};
+        const hiddenC: number[] = [];
+        (sheet['!cols'] as Record<string, any>[]).forEach((col, i) => {
+          if (col?.wpx) cw[i] = col.wpx;
+          if (col?.hidden) hiddenC.push(i);
+        });
+        if (Object.keys(cw).length > 0) meta.colWidths = cw;
+        if (hiddenC.length > 0) meta.hiddenCols = hiddenC;
+      }
+
+      if (sheet['!rows']) {
+        const rh: Record<number, number> = {};
+        const hiddenR: number[] = [];
+        (sheet['!rows'] as Record<string, any>[]).forEach((row, i) => {
+          if (row?.hpx) rh[i] = row.hpx;
+          if (row?.hidden) hiddenR.push(i);
+        });
+        if (Object.keys(rh).length > 0) meta.rowHeights = rh;
+        if (hiddenR.length > 0) meta.hiddenRows = hiddenR;
+      }
+
+      // Freeze: SheetJS stores it as string "A2" or {r, c} or {xSplit, ySplit}
+      const freeze = sheet['!freeze'] || sheet['!splits'];
+      if (freeze) {
+        if (typeof freeze === 'string') {
+          // "A2" format
+          const m = /^([A-Z]+)(\d+)$/.exec(freeze);
+          if (m) {
+            let col = 0;
+            for (const ch of m[1]) col = col * 26 + (ch.charCodeAt(0) - 64);
+            meta.freezeCols = col - 1;
+            meta.freezeRows = parseInt(m[2], 10) - 1;
+          }
+        } else if (typeof freeze === 'object') {
+          meta.freezeRows = (freeze as any).r || (freeze as any).ySplit || 0;
+          meta.freezeCols = (freeze as any).c || (freeze as any).xSplit || 0;
+        }
+      }
+
+      // AutoFilter
+      const af = sheet['!autofilter'] as any;
+      if (af?.ref) {
+        meta.autoFilterRef = af.ref;
+      }
+
+      sheetMeta[sIdx] = meta;
     });
 
     return {
       sheets,
       activeSheet: 0,
       fileName: path.basename(this.filePath),
+      sheetMeta,
     };
   }
 
