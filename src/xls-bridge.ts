@@ -276,7 +276,8 @@ export class XlsBridge {
     const style: CellStyle = {};
 
     // ── Font: nested (font.bold) or flat (bold directly on s) ──
-    const font: Record<string, any> | undefined = s.font || s;
+    // s.font ?? s ensures we always have a record (s itself is non-null)
+    const font = (s.font as Record<string, any>) || s;
     if (font.bold) style.bold = true;
     if (font.italic) style.italic = true;
     if (font.underline) style.underline = true;
