@@ -283,7 +283,8 @@ export class XlsBridge {
     if (font.italic) style.italic = true;
     if (font.underline) style.underline = true;
     if (font.color && typeof font.color === 'object' && 'rgb' in font.color) {
-      style.color = (font.color as { rgb: string }).rgb;
+      const hex = (font.color as { rgb: string }).rgb;
+      style.color = hex.startsWith('#') ? hex : '#' + hex;
     }
     if (typeof font.sz === 'number') style.fontSize = font.sz;
     if (font.name) style.fontName = font.name;
@@ -291,7 +292,10 @@ export class XlsBridge {
     // ── Fill: nested (fill.fgColor.rgb) or flat (fgColor.rgb directly) ──
     const fillFg = ((s.fill as Record<string, any>)?.fgColor || s.fgColor) as { rgb?: string } | undefined;
     if (fillFg?.rgb) {
-      style.bgColor = fillFg.rgb;
+      // SheetJS returns raw hex without '#' (e.g. "33CCCC").
+      // x-spreadsheet (Canvas 2D) requires CSS colors with '#'.
+      const hex = fillFg.rgb;
+      style.bgColor = hex.startsWith('#') ? hex : '#' + hex;
     }
 
     // ── Alignment: XLSX nested only (BIFF8 flattens horizontal/vertical) ──
