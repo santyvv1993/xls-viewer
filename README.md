@@ -2,10 +2,10 @@
 
 View **.xls** (Excel 97-2004) files directly in VS Code — with full fidelity to the original formatting.
 
-[![Version](https://img.shields.io/badge/version-0.2.0-blue.svg)]()
+[![Version](https://img.shields.io/badge/version-0.2.1-blue.svg)]()
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-v0.2.0-brightgreen.svg)](https://marketplace.visualstudio.com/items?itemName=santyvv.xls-viewer)
-[![Open VSX](https://img.shields.io/badge/Open%20VSX-v0.2.0-purple.svg)](https://open-vsx.org/extension/santyvv/xls-viewer)
+[![VS Code Marketplace](https://img.shields.io/badge/VS%20Code%20Marketplace-v0.2.1-brightgreen.svg)](https://marketplace.visualstudio.com/items?itemName=santyvv.xls-viewer)
+[![Open VSX](https://img.shields.io/badge/Open%20VSX-v0.2.1-purple.svg)](https://open-vsx.org/extension/santyvv/xls-viewer)
 
 ## Features
 
