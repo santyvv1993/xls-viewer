@@ -1,8 +1,8 @@
 {
   "name": "xls-viewer",
   "displayName": "XLS Viewer",
-  "description": "View legacy .xls files (Excel 97-2004) with full formatting fidelity — read-only, safe for production data. Export to JSON/CSV.",
-  "version": "0.2.0",
+  "description": "View legacy .xls files (Excel 97-2004) with full formatting fidelity \u2014 read-only, safe for production data. Export to JSON/CSV.",
+  "version": "0.2.1",
   "publisher": "santyvv",
   "license": "MIT",
   "repository": {
@@ -60,12 +60,11 @@
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.80.0",
-    "@vscode/vsce": "^3.0.0",
-    "esbuild": "^0.24.0",
+    "@vscode/vsce": "^4.1.1",
+    "esbuild": "^0.28.2",
     "typescript": "^5.5.0"
   },
   "dependencies": {
-    "x-data-spreadsheet": "^1.1.9",
     "xlsx": "file:vendor/xlsx-0.20.3.tgz"
   }
 }
