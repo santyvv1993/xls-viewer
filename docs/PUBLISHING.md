@@ -15,6 +15,8 @@ El secret `VSCE_PAT` **ya no se usa**: los PAT globales de Azure DevOps se retir
 2026-12-01. El workflow publica con `vsce publish --oidc` y `permissions: id-token: write`.
 Si la policy de Trusted Publishing no existe, el paso falla al pedir el token OIDC.
 
+> Estado: la policy de `xls-viewer` existe desde el 2026-12-29 (`publish.yml`, owner `santyvv1993`, sin environment) y quedó Active tras una corrida de prueba con `auth: oidc`.
+
 ## 2. Datos que se llenan al lanzar el workflow
 
 Actions → **Publish Extension** → *Run workflow*:
