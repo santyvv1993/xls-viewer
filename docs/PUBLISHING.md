@@ -43,3 +43,17 @@ unzip -p xls-viewer-<version>.vsix extension/package.json   # metadata dentro de
 
 - https://marketplace.visualstudio.com/items?itemName=santyvv.xls-viewer
 - https://open-vsx.org/extension/santyvv/xls-viewer
+
+
+## Si falla el paso de Marketplace
+
+- **`Marketplace OIDC token exchange failed with 401 Unauthorized: The token could not be exchanged for the specified publisher`**
+  → no existe (o no coincide) la policy de Trusted Publishing de **ese** repo. Cada repo tiene la suya:
+  owner `santyvv1993`, repo exacto (`xls-viewer` / `rpgle-outline` / `sql2crud` — ojo: el repo de RPGLE
+  Analyzer se llama `rpgle-outline`, no `rpgle-analyzer`), workflow `publish.yml`, environment vacío.
+  Mientras no esté creada, se puede publicar con `auth: pat` y el secret `VSCE_PAT` (funcionó el
+  2026-12-29 para xls-viewer 0.2.1 y rpgle-analyzer 0.12.10).
+- **`Version ... already exists`** → ese número ya está publicado en ese registro; subir la versión.
+- Si el paso de Marketplace falla, el de Open VSX no corre (va después). Corregir y relanzar funciona:
+  el workflow reintenta el commit (`git diff --quiet` → no hace nada), salta el tag si existe y sube
+  el VSIX al release existente.
