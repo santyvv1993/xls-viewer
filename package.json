@@ -1,7 +1,7 @@
 {
   "name": "xls-viewer",
   "displayName": "XLS Viewer",
-  "description": "View legacy .xls files (Excel 97-2004) with full formatting fidelity \u2014 read-only, safe for production data. Export to JSON/CSV.",
+  "description": "View legacy .xls files (Excel 97-2004) with full formatting fidelity — read-only, safe for production data. Export to JSON/CSV.",
   "version": "0.2.1",
   "publisher": "santyvv",
   "license": "MIT",
