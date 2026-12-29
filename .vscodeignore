@@ -14,3 +14,5 @@ docs/**
 test-sample.xlsx
 media/icon.svg
 out/*.map
+vendor/**
+test-sample.xlsx
