@@ -32,6 +32,14 @@ on:
         required: true
         default: true
         type: boolean
+      auth:
+        description: 'Autenticacion del Marketplace: pat (los PAT globales de Azure DevOps se retiraron el 2026-12-01) u oidc (Trusted Publishing)'
+        required: true
+        default: 'oidc'
+        type: choice
+        options:
+          - oidc
+          - pat
       vsix_path:
         description: Path to a pre-built .vsix file (if set, skips the in-workflow packaging step). Useful for re-publishing to OpenVSX only.
         required: false
@@ -43,16 +51,17 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+      id-token: write # Trusted Publishing (vsce publish --oidc)
     steps:
       - name: Checkout
-        uses: actions/checkout@v5
+        uses: actions/checkout@v7
         with:
           fetch-depth: 0
 
       - name: Setup Node.js
-        uses: actions/setup-node@v5
+        uses: actions/setup-node@v7
         with:
-          node-version: 22
+          node-version: 24
           cache: npm
           package-manager-cache: false
 
@@ -151,7 +160,11 @@ jobs:
         if: ${{ inputs.publish_vscode_marketplace && inputs.pre_release }}
         run: |
           echo "Publishing to VSCode Marketplace (pre-release)..."
-          npx @vscode/vsce publish --pre-release --skip-duplicate -p "$VSCE_PAT"
+          if [ "${{ inputs.auth }}" = "oidc" ]; then
+            npx @vscode/vsce publish --pre-release --skip-duplicate --oidc
+          else
+            npx @vscode/vsce publish --pre-release --skip-duplicate -p "$VSCE_PAT"
+          fi
           echo "✅ Done (skipped if version already exists)"
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
@@ -160,7 +173,11 @@ jobs:
         if: ${{ inputs.publish_vscode_marketplace && !inputs.pre_release }}
         run: |
           echo "Publishing to VSCode Marketplace (stable)..."
-          npx @vscode/vsce publish --skip-duplicate -p "$VSCE_PAT"
+          if [ "${{ inputs.auth }}" = "oidc" ]; then
+            npx @vscode/vsce publish --skip-duplicate --oidc
+          else
+            npx @vscode/vsce publish --skip-duplicate -p "$VSCE_PAT"
+          fi
           echo "✅ Done (skipped if version already exists)"
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
